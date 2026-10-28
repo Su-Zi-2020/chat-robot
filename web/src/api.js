@@ -61,6 +61,18 @@ export async function clearMessages() {
     return body.data;
 }
 
+/** 角色卡（单例，公开） */
+export async function fetchPersona() {
+    const res = await fetch('/api/persona', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: '{}',
+    });
+    const body = await readJson(res);
+    if (!body || body.code !== 0) return null;
+    return body.data.persona ?? null;
+}
+
 /** 当前登录用户；未登录返回 null */
 export async function fetchMe() { // 查登录态
     const res = await fetch('/api/auth/me');
