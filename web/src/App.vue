@@ -16,8 +16,9 @@ import ChatView from './views/ChatView.vue';
 
 body {
     margin: 0;
-    background: #0f1115;
-    color: #e6e8ee;
-    font: 15px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #eef7ef;
+    color: #3a4a42; /* 暖墨绿，不用纯黑 */
+    font: 15px/1.7 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
 }
 </style>

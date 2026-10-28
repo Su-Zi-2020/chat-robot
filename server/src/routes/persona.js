@@ -10,7 +10,7 @@ const LIMITS = {
     name: 20,
     prompt: 1000,
     tailPrompt: 120,
-    avatar: 8,
+    avatar: 200, // emoji 或图片地址（/avatar.jpg、https://…）
     examples: 5,
     example: 100,
 };

@@ -3,7 +3,10 @@
         <div class="shop">
             <header>
                 <div class="brand">
-                    <div class="avatar">{{ persona.avatar || '🌿' }}</div>
+                    <div class="avatar">
+                        <img v-if="avatarUrl" :src="avatarUrl" alt="" @error="avatarUrl = ''" />
+                        <template v-else>{{ persona.avatar || '🌿' }}</template>
+                    </div>
                     <div>
                         <div class="title">{{ persona.name || '明前奶绿' }}</div>
                         <div class="sub">LAPLACE 花店 · 店员 <span class="tag">营业中</span></div>
@@ -71,6 +74,7 @@ const inputEl = ref(null); // 输入框 DOM，用于聚焦
 const user = ref(null); // 当前登录用户，null = 未登录
 const maxInputChars = ref(2000); // 单条输入上限，从后端配置读
 const persona = ref({ name: '', avatar: '' }); // 角色名与头像
+const avatarUrl = ref(''); // 头像图片地址（空则用 emoji 兜底）
 
 function scrollToBottom() { // 滚到底部
     const el = listEl.value;
@@ -141,7 +145,11 @@ async function doLogout() {
 onMounted(async () => {
     const [cfg, p] = await Promise.all([fetchConfig(), fetchPersona().catch(() => null)]);
     maxInputChars.value = cfg.maxInputChars ?? 2000;
-    if (p) persona.value = p;
+    if (p) {
+        persona.value = p;
+        // persona.avatar 是图片地址时用它，否则保持 emoji
+        if (/^(https?:\/\/|\/)/.test(p.avatar ?? '')) avatarUrl.value = p.avatar;
+    }
 
     try {
         user.value = await fetchMe();
@@ -160,16 +168,16 @@ onMounted(async () => {
     min-height: 100vh;
     display: grid;
     align-items: center;
-    justify-items: start;
-    padding: 28px clamp(20px, 7vw, 110px);
+    justify-items: center;
+    padding: 28px 16px;
     position: relative;
     background-image:
         linear-gradient(180deg, rgba(246, 252, 246, 0.62), rgba(230, 244, 234, 0.72)),
         url('/bg-greenhouse.jpg');
     background-size: cover;
-    background-position: 78% center;
+    background-position: 72% center;
     font-family: -apple-system, 'PingFang SC', 'Hiragino Sans GB', sans-serif;
-    color: #2c433a;
+    color: #34443b;
 }
 
 /* 底部渐隐：既柔化画面，也盖住图片右下角的水印 */
@@ -222,6 +230,13 @@ header {
     background: radial-gradient(circle at 34% 30%, #ffffff 0%, #d9ecd9 42%, #a8d5ba 100%);
     border: 1px solid #fff;
     box-shadow: 0 4px 14px rgba(47, 93, 74, 0.2);
+}
+
+.avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
 }
 
 .avatar::before {
@@ -337,7 +352,7 @@ main::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.75); border-ra
 }
 
 .user .bubble {
-    background: linear-gradient(160deg, #c9e8d3, #a8d5ba);
+    background: linear-gradient(160deg, rgba(201, 232, 211, 0.88), rgba(168, 213, 186, 0.82));
     color: #244035;
     border-bottom-right-radius: 5px;
     border-top-left-radius: 12px;
@@ -345,8 +360,8 @@ main::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.75); border-ra
 }
 
 .assistant .bubble {
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.95);
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.85);
     color: #2c433a;
     border-bottom-left-radius: 5px;
     border-top-right-radius: 12px;
@@ -380,7 +395,7 @@ input {
     background: transparent;
     padding: 13px 0;
     font-size: 14px;
-    color: #2c433a;
+    color: #34443b;
 }
 input::placeholder { color: #a9bdb4; }
 
