@@ -24,7 +24,7 @@
 
             <div class="mood">
                 <span class="dot"></span>
-                <span>花店今日晴 · 店长在打盹 · 今日 19 岁 ฅ</span>
+                <span>花店今日晴 · 百合开了一支 · 今日 19 岁 ฅ</span>
             </div>
 
             <!-- 未登录 -->
@@ -57,7 +57,7 @@
                 </div>
                 <button class="send" :disabled="streaming || !input.trim()">送出</button>
             </form>
-            <div class="hint">LAPLACE · 鲜花与心事</div>
+            <div class="hint">LAPLACE · 阳光好的时候就开门</div>
         </div>
     </div>
 </template>
@@ -237,19 +237,6 @@ header {
     height: 100%;
     object-fit: cover;
     border-radius: 50%;
-}
-
-.avatar::before {
-    content: '';
-    position: absolute;
-    top: -9px;
-    left: 22px;
-    width: 12px;
-    height: 12px;
-    border-radius: 60% 0 60% 60%;
-    background: linear-gradient(140deg, #8fca9f, #4f8a68);
-    transform: rotate(-18deg);
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
 }
 
 .title {
