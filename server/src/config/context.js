@@ -21,14 +21,29 @@ export const contextConfig = {
     maxMessageChars: Number(process.env.MAX_MESSAGE_CHARS ?? 2000),
 };
 
-// 启动时校验一个关键不变量：
-//   预算 > 触发阈值 + 摘要 + 保留区
-// 否则会出现"还没被摘要就被裁掉"的消息，模型直接看不见。
-const reserveEstimate = contextConfig.summaryMaxTokens + contextConfig.recentMessages * 60;
-if (contextConfig.maxInputTokens <= contextConfig.compactTriggerTokens + reserveEstimate) {
-    console.warn(
-        `[config] 上下文预算偏小：maxInputTokens=${contextConfig.maxInputTokens} ` +
-        `<= compactTrigger=${contextConfig.compactTriggerTokens} + 保留区估算=${reserveEstimate}。` +
-        '可能出现未摘要的历史被裁掉。',
-    );
+/**
+ * 校验上下文预算的不变量：
+ *   预算 > 触发阈值 + 摘要上限 + 保留区 + 人设
+ *
+ * 破坏它会出现「还没被摘要就被裁掉」的消息 —— 模型直接看不见那段对话，
+ * 表现为莫名忘事，且没有任何报错。
+ *
+ * 人设由调用方传入，避免 config 反向依赖 persona 服务。
+ *
+ * @param {number} personaTokens 人设实际占用（server.js 启动时传入）
+ * @returns {boolean} 是否满足
+ */
+export function checkContextBudget(personaTokens = 0) {
+    const reserve = contextConfig.summaryMaxTokens + contextConfig.recentMessages * 60 + personaTokens;
+
+    if (contextConfig.maxInputTokens <= contextConfig.compactTriggerTokens + reserve) {
+        console.warn(
+            `[config] 上下文预算偏小：maxInputTokens=${contextConfig.maxInputTokens} ` +
+                `<= compactTrigger=${contextConfig.compactTriggerTokens} + 预留=${reserve}` +
+                `（摘要 ${contextConfig.summaryMaxTokens} + 保留区 ${contextConfig.recentMessages} 条 + 人设 ${personaTokens}）。` +
+                '可能出现未摘要的历史被裁掉 —— 建议调低 COMPACT_TRIGGER_TOKENS。',
+        );
+        return false;
+    }
+    return true;
 }

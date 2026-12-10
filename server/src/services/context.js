@@ -25,6 +25,16 @@ function clipMessage(content) {
     );
 }
 
+// 丢掉最老的一问一答。
+// 不能直接 slice(2)：一旦历史不成对（旧数据、或将来只存用户消息），
+// 会把 assistant 顶到最前面，部分 OpenAI 兼容接口对此会报错或行为异常。
+// （导出仅为便于单测）
+export function dropOldestExchange(recent) {
+    const start = recent.findIndex((m) => m.role === 'user');
+    if (start === -1) return recent.slice(1); // 一条 user 都没有，只能逐条丢
+    return recent.slice(start + 2); // 连同它前面残留的 assistant 一起丢掉
+}
+
 // ---------- 读：摘要状态 ----------
 function getState(userId) { // 没有记录时返回空摘要
     const db = getDatabase();
@@ -64,7 +74,7 @@ export function buildContext(userId) {
     let used = estimateMessages(parts) + estimateMessages(recent) + estimateMessages(tailParts);
 
     while (used > C.maxInputTokens && recent.length > 2) {
-        recent = recent.slice(2); // 丢掉最老的一问一答
+        recent = dropOldestExchange(recent); // 丢掉最老的一问一答
         used = estimateMessages(parts) + estimateMessages(recent) + estimateMessages(tailParts);
     }
 
@@ -80,7 +90,20 @@ export function buildContext(userId) {
  * 超过阈值就把"最近的保留区之前"那一整段压进摘要。
  * 设计为可重复调用（幂等）：没到阈值直接返回 false。
  */
+// 正在压缩的 userId：同一用户并发请求时不重复压（省一次 LLM 调用，也避免互相覆盖）
+const compacting = new Set();
+
 export async function compactIfNeeded(userId) {
+    if (compacting.has(userId)) return false; // 已经在压了，跳过
+    compacting.add(userId);
+    try {
+        return await doCompact(userId);
+    } finally {
+        compacting.delete(userId); // 无论成功失败都要解锁，否则这个人以后永远压不了
+    }
+}
+
+async function doCompact(userId) {
     const db = getDatabase();
     const { summary, untilId } = getState(userId);
 

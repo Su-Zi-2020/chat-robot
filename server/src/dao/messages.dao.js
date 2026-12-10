@@ -38,7 +38,11 @@ class MessagesDAO {
         const tx = db.transaction(() => {
             const user = insert.run(userId, 'user', userText, now);
             const assistant = insert.run(userId, 'assistant', assistantText, now);
-            return { userId: user.lastInsertRowid, assistantId: assistant.lastInsertRowid };
+            // 两个【消息】id，不是用户 id —— 记忆抽取要拿它当增量游标
+            return {
+                userMessageId: user.lastInsertRowid,
+                assistantMessageId: assistant.lastInsertRowid,
+            };
         });
 
         return tx();
