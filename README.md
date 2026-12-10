@@ -74,7 +74,7 @@ agent/
 加新能力＝往列表里加一行，不用改装配逻辑。
 
 ```
-BEFORE_HISTORY:  [persona] [summary] [state] [worldbook?] [memory?]
+BEFORE_HISTORY:  [persona] [longterm] [day…] [state] [worldbook?] [memory?]
                  [history]                              ← 唯一可裁的块
 AFTER_HISTORY:   [tail]
 ```
@@ -83,7 +83,8 @@ AFTER_HISTORY:   [tail]
 
 ```
 [system]          人设 + 示例              ← persona
-[system]          摘要（更早的对话）        ← summary，有才出
+[system]          更早的对话摘要            ← longterm，有才出
+[system]          【12-10 的对话摘要】      ← day，最近 4 天各一块
 [system]          当前状态                 ← state
 [user/assistant]  最近原文                 ← history，超预算从最老的问答开始丢
 [system]          末尾复述（tail_prompt）   ← tail，压到最后防稀释
@@ -92,6 +93,19 @@ AFTER_HISTORY:   [tail]
 **只有 history 可裁**：人设裁了没人格，摘要裁了失忆，状态裁了不知道今天几号、
 她也失去了生活节奏，复述裁了压不住助手腔 —— 它们必须保底。
 固定块先占预算，剩下的才给历史。
+
+**摘要按天分段**（`services/context.js` 的 `doCompact`）：
+
+```
+segments[0..3]   最近 4 天，每天一段，细节多（≤200 字/天）
+summary          更早的全部，压成一两百字
+```
+
+超出 4 天的老段并进 `summary`。**这是「会话分段」的落地方式**——不建 conversations 表、
+不加会话列表，用户无感，但记忆有了时间结构。
+
+为什么不用「一段跨天的大摘要」：那样会把「昨天吃了什么、怎么吐槽的」抹平成
+「用户最近在忙项目」。所以按天摘要的 prompt 明确要求**保留具体细节**，不许抽象化。
 
 **当前状态**（`services/persona-state.js`）：把静态人设变成有生活节奏的人。
 

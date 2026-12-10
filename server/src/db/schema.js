@@ -71,15 +71,26 @@ if (needsRebuild) {
 
 db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_user ON messages (user_id, id);`);
 
-// 每个用户的上下文状态：滚动摘要 + 已压到哪个消息 id
+// 每个用户的上下文状态：长期摘要 + 按天的近期摘要 + 已压到哪个消息 id
 db.exec(`
     CREATE TABLE IF NOT EXISTS conversation_state (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-        summary TEXT NOT NULL DEFAULT '',        -- 滚动摘要（更早对话的压缩版）
+        summary TEXT NOT NULL DEFAULT '',        -- 长期摘要（更早的、已经分不清哪天的）
         summary_until_id INTEGER NOT NULL DEFAULT 0, -- 摘要覆盖到的最大 message id
         updated_at INTEGER NOT NULL
     );
 `);
+
+// 迁移：按天的近期摘要。老库没有这一列时补上。
+// segments 存 JSON：[{ date: '2026-12-10', text: '…', untilId: 123 }]
+// 为什么按天：一段跨天累积的大摘要会把「昨天聊了什么」抹平 —— 见 README「设计要点」。
+{
+    const cols = db.prepare(`PRAGMA table_info(conversation_state)`).all();
+    if (!cols.some((c) => c.name === 'segments')) {
+        db.exec(`ALTER TABLE conversation_state ADD COLUMN segments TEXT NOT NULL DEFAULT '[]'`);
+        console.log('conversation_state 已补列 segments（按天摘要）');
+    }
+}
 
 // 角色卡：单例表，永远只有 id = 1 这一行
 db.exec(`
