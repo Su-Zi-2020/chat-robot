@@ -1,5 +1,5 @@
 // 上下文装配（读）与滚动摘要（写）。
-// 参数见 config.context；数值含义见 docs/context.md。
+// 参数见 config.context；设计说明见根目录 README「核心设计」。
 
 import { config } from '../config.js';
 import { getDatabase } from '../config/database.js';

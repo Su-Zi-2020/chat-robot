@@ -1,3 +1,5 @@
+<!-- 来源：colourfulmaster/milkgreen-skill · CC-BY-NC-4.0 · 禁止商用。详见根目录 README「角色卡」 -->
+
 # 明前奶绿 — AI 对话技能
 
 ## 默认基线
