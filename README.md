@@ -74,7 +74,7 @@ agent/
 加新能力＝往列表里加一行，不用改装配逻辑。
 
 ```
-BEFORE_HISTORY:  [persona] [summary] [time] [worldbook?] [memory?]
+BEFORE_HISTORY:  [persona] [summary] [state] [worldbook?] [memory?]
                  [history]                              ← 唯一可裁的块
 AFTER_HISTORY:   [tail]
 ```
@@ -84,13 +84,32 @@ AFTER_HISTORY:   [tail]
 ```
 [system]          人设 + 示例              ← persona
 [system]          摘要（更早的对话）        ← summary，有才出
-[system]          当前时间                 ← time
+[system]          当前状态                 ← state
 [user/assistant]  最近原文                 ← history，超预算从最老的问答开始丢
 [system]          末尾复述（tail_prompt）   ← tail，压到最后防稀释
 ```
 
-**只有 history 可裁**：人设裁了没人格，摘要裁了失忆，时间裁了不知道今天几号，
-复述裁了压不住助手腔 —— 它们必须保底。固定块先占预算，剩下的才给历史。
+**只有 history 可裁**：人设裁了没人格，摘要裁了失忆，状态裁了不知道今天几号、
+她也失去了生活节奏，复述裁了压不住助手腔 —— 它们必须保底。
+固定块先占预算，剩下的才给历史。
+
+**当前状态**（`services/persona-state.js`）：把静态人设变成有生活节奏的人。
+
+```
+当前状态：周五 04:29（凌晨）· 本该睡了，还在床上刷手机 · 困得不行
+此刻的说话方式：困到懒得组织句子，回得很短，能敷衍就敷衍，别展开
+```
+
+状态**全部由真实时钟推导，不落库**：时段（凌晨/清晨/上午/中午/下午/傍晚/深夜）、
+活动（花店 / 吃饭 / 在家 / 熬夜）、体力，外加一句「此刻该怎么说话」。
+
+- 为什么推导而不是随机：真人状态是连续有因果的，凌晨四点不该精神饱满，下午站了半天该累
+- 为什么要带「说话方式」：只给状态不给语气提示，它就只是装饰，影响不到输出
+- 为什么暂不落库：时间/时段/活动都是时钟的函数，存了反而要处理「多久更新一次」。
+  心情要是做成「被骂下滑、被夸回升」，才需要 `persona_state` 表 + 回归基线
+
+**滚动摘要**（`services/context.js`）：保留最近 24 条原文，更早的压成一段摘要，覆盖位置记在
+`conversation_state.summary_until_id`。异步、幂等、带并发锁，失败只记日志，不阻塞回复。
 
 **滚动摘要**（`services/context.js`）：保留最近 24 条原文，更早的压成一段摘要，覆盖位置记在
 `conversation_state.summary_until_id`。异步、幂等、带并发锁，失败只记日志，不阻塞回复。

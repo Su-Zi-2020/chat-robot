@@ -6,19 +6,9 @@ import { getDatabase } from '../db/index.js';
 import { estimateMessages, estimateTokens } from './tokens.js';
 import { complete } from './llm.js';
 import { personaMessages } from './persona.js';
+import { renderState } from './persona-state.js';
 
 const C = config.context;
-
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-
-// 当前时间。缺了它，「今天」「上周」「明天」这类指代模型一个都解析不了，
-// 问日期也会瞎编 —— 聊天场景里时间是最基础的索引。
-function timeContext(now = new Date()) {
-    const pad = (n) => String(n).padStart(2, '0');
-    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    return { role: 'system', content: `当前时间：${date} ${WEEKDAYS[now.getDay()]} ${time}` };
-}
 
 // 单条消息过长时截断：保留开头和结尾（信息通常在首尾），中间省略。
 // 只作用于历史消息，不影响新输入（新输入由路由校验）。
@@ -62,7 +52,7 @@ function getState(userId) { // 没有记录时返回空摘要
 // 上下文由若干个「块」拼成，每块只回答两件事：要不要出内容、占多少 token。
 // 加新能力（世界书、记忆）＝往 BEFORE/AFTER 列表里加一行，不用动装配逻辑。
 //
-//   [persona] [summary] [time] [worldbook?] [memory?]     ← BEFORE_HISTORY
+//   [persona] [summary] [state] [worldbook?] [memory?]    ← BEFORE_HISTORY
 //   [history]                                             ← 唯一可裁的块
 //   [tail]                                                ← AFTER_HISTORY
 //
@@ -81,10 +71,11 @@ function summaryBlock(ctx) {
     };
 }
 
-// 时间故意放在摘要之后：不打断「人设 + 摘要」这段稳定前缀（前缀缓存能命中），
-// 又足够靠前，让模型读本轮输入时已经知道「今天」是哪天。
-function timeBlock() {
-    return { name: 'time', messages: [timeContext()] };
+// 状态放在摘要之后：既不打散「人设 + 摘要」这段稳定前缀（前缀缓存），
+// 又足够靠前，让模型读本轮输入时已经知道她此刻在干嘛、什么状态。
+// 它同时承担了时间指代 —— 没有日期，「今天」「昨天」全部无法解析。
+function stateBlock() {
+    return { name: 'state', messages: [{ role: 'system', content: renderState() }] };
 }
 
 function tailBlock(ctx) {
@@ -92,7 +83,7 @@ function tailBlock(ctx) {
     return { name: 'tail', messages: [ctx.persona.tail] };
 }
 
-const BEFORE_HISTORY = [personaBlock, summaryBlock, timeBlock];
+const BEFORE_HISTORY = [personaBlock, summaryBlock, stateBlock];
 const AFTER_HISTORY = [tailBlock]; // 必须压到最后，防长上下文稀释
 
 function renderBlocks(factories, ctx) {
