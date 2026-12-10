@@ -57,46 +57,90 @@ function getState(userId) { // 没有记录时返回空摘要
     );
 }
 
+// ---------- 装配：块流水线 ----------
+//
+// 上下文由若干个「块」拼成，每块只回答两件事：要不要出内容、占多少 token。
+// 加新能力（世界书、记忆）＝往 BEFORE/AFTER 列表里加一行，不用动装配逻辑。
+//
+//   [persona] [summary] [time] [worldbook?] [memory?]     ← BEFORE_HISTORY
+//   [history]                                             ← 唯一可裁的块
+//   [tail]                                                ← AFTER_HISTORY
+//
+// 为什么只有 history 可裁：人设裁了没人格，摘要裁了失忆，时间裁了不知道今天几号，
+// 复述裁了压不住助手腔 —— 它们都必须保底。
+
+function personaBlock(ctx) {
+    return { name: 'persona', messages: [ctx.persona.head] };
+}
+
+function summaryBlock(ctx) {
+    if (!ctx.state.summary) return null;
+    return {
+        name: 'summary',
+        messages: [{ role: 'system', content: `以下是更早对话的摘要：\n${ctx.state.summary}` }],
+    };
+}
+
+// 时间故意放在摘要之后：不打断「人设 + 摘要」这段稳定前缀（前缀缓存能命中），
+// 又足够靠前，让模型读本轮输入时已经知道「今天」是哪天。
+function timeBlock() {
+    return { name: 'time', messages: [timeContext()] };
+}
+
+function tailBlock(ctx) {
+    if (!ctx.persona.tail) return null;
+    return { name: 'tail', messages: [ctx.persona.tail] };
+}
+
+const BEFORE_HISTORY = [personaBlock, summaryBlock, timeBlock];
+const AFTER_HISTORY = [tailBlock]; // 必须压到最后，防长上下文稀释
+
+function renderBlocks(factories, ctx) {
+    return factories.map((fn) => fn(ctx)).filter((b) => b && b.messages.length);
+}
+
 /**
- * 装配发给模型的历史（不含 system 人设、不含本轮输入）。
- * 顺序：摘要 → 最近原文
+ * 装配发给模型的历史（不含本轮输入）。
+ * 顺序由 BEFORE_HISTORY / AFTER_HISTORY 决定，不是写死在函数体里。
  */
 export function buildContext(userId) {
+    const ctx = { userId, persona: personaMessages(), state: getState(userId) };
+
+    const before = renderBlocks(BEFORE_HISTORY, ctx);
+    const after = renderBlocks(AFTER_HISTORY, ctx);
+
+    // 固定块先占预算，剩下的才给历史 —— 这保证任何情况下人设/时间/复述都在
+    const fixedTokens =
+        estimateMessages(before.flatMap((b) => b.messages)) +
+        estimateMessages(after.flatMap((b) => b.messages));
+
+    const history = historyBlock(ctx, C.maxInputTokens - fixedTokens);
+
+    return [...before, history, ...after].flatMap((b) => b.messages);
+}
+
+/**
+ * 历史块：取摘要之后的【全部】原文，超出预算就从最老的问答开始丢。
+ * 它是唯一可裁的块，所以裁剪逻辑只存在于这里。
+ */
+function historyBlock(ctx, budget) {
     const db = getDatabase();
-    const { summary, untilId } = getState(userId);
 
-    // 1) 取摘要之后的【全部】原文（不是只取最后 N 条！）
-    //    否则 until_id 到最后 12 条之间会出现"既不在摘要里、也没发给模型"的空洞。
+    // 必须取【全部】，不能只取最后 N 条 —— 否则 until_id 和窗口之间会出现
+    // 「既没进摘要、也没发给模型」的空洞，表现为 AI 莫名忘事。
     let recent = db
-        .prepare(
-            `SELECT id, role, content FROM messages
-             WHERE user_id = ? AND id > ? ORDER BY id`,
-        )
-        .all(userId, untilId);
+        .prepare(`SELECT id, role, content FROM messages WHERE user_id = ? AND id > ? ORDER BY id`)
+        .all(ctx.userId, ctx.state.untilId);
 
-    // 2) 角色卡：人设放最前，复述放最后（防人设被长历史稀释）
-    const persona = personaMessages();
+    // 先截断再算 token：否则估算偏高，会多丢一两轮
+    let messages = recent.map(({ role, content }) => ({ role, content: clipMessage(content) }));
 
-    // 3) 拼装：[人设] → [摘要] → [当前时间] → 原文 → [复述]
-    //    时间故意放在摘要之后：不打断「人设 + 摘要」这段稳定前缀（前缀缓存能命中），
-    //    又足够靠前，让模型在理解本轮输入时已经知道「今天」是哪天。
-    const parts = [persona.head];
-    if (summary) parts.push({ role: 'system', content: `以下是更早对话的摘要：\n${summary}` });
-    parts.push(timeContext());
-
-    const tailParts = persona.tail ? [persona.tail] : [];
-    let used = estimateMessages(parts) + estimateMessages(recent) + estimateMessages(tailParts);
-
-    while (used > C.maxInputTokens && recent.length > 2) {
-        recent = dropOldestExchange(recent); // 丢掉最老的一问一答
-        used = estimateMessages(parts) + estimateMessages(recent) + estimateMessages(tailParts);
+    while (messages.length > 2 && estimateMessages(messages) > budget) {
+        recent = dropOldestExchange(recent);
+        messages = recent.map(({ role, content }) => ({ role, content: clipMessage(content) }));
     }
 
-    return [
-        ...parts,
-        ...recent.map(({ role, content }) => ({ role, content: clipMessage(content) })),
-        ...tailParts,
-    ];
+    return { name: 'history', messages };
 }
 
 // ---------- 写：滚动摘要 ----------

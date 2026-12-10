@@ -70,14 +70,27 @@ agent/
 
 ## 设计要点
 
-**消息装配顺序**
+**上下文由「块」拼成**（`services/context.js`）。每块只回答两件事：要不要出内容、占多少 token。
+加新能力＝往列表里加一行，不用改装配逻辑。
 
 ```
-[system]          人设 + 示例              ← 常驻，放最前
-[system]          摘要（更早的对话）        ← 有摘要时
-[user/assistant]  最近原文
-[system]          末尾复述（tail_prompt）   ← 放最后，防长上下文稀释
+BEFORE_HISTORY:  [persona] [summary] [time] [worldbook?] [memory?]
+                 [history]                              ← 唯一可裁的块
+AFTER_HISTORY:   [tail]
 ```
+
+实际发给模型的样子：
+
+```
+[system]          人设 + 示例              ← persona
+[system]          摘要（更早的对话）        ← summary，有才出
+[system]          当前时间                 ← time
+[user/assistant]  最近原文                 ← history，超预算从最老的问答开始丢
+[system]          末尾复述（tail_prompt）   ← tail，压到最后防稀释
+```
+
+**只有 history 可裁**：人设裁了没人格，摘要裁了失忆，时间裁了不知道今天几号，
+复述裁了压不住助手腔 —— 它们必须保底。固定块先占预算，剩下的才给历史。
 
 **滚动摘要**（`services/context.js`）：保留最近 24 条原文，更早的压成一段摘要，覆盖位置记在
 `conversation_state.summary_until_id`。异步、幂等、带并发锁，失败只记日志，不阻塞回复。
