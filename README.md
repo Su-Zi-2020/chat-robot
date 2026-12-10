@@ -86,14 +86,16 @@ agent/
 │   └── src/
 │       ├── app.js              组装：中间件 + 路由
 │       ├── server.js           进程入口：监听端口、清理过期 session
-│       ├── config.js           总配置：env 优先 → config/config.js
-│       ├── config/             context.js（上下文参数）、database.js（SQLite 连接）
-│       ├── http.js             响应信封 success / fail + 业务码
-│       ├── http-client.js      带 curl 兜底的 JSON 请求（GitHub OAuth 用）
-│       ├── cookies.js          cookie 解析
+│       ├── config/             配置目录
+│       │   ├── index.js            总配置：env 优先 → server/config/config.js
+│       │   ├── context.js          上下文 / 压缩参数
+│       │   └── database.js         SQLite 连接（WAL、busy_timeout）
+│       ├── respond.js          响应信封 success / fail + 业务码
+│       ├── fetch-json.js       JSON 请求；遇 TLS 中间人错误回退 curl
+│       ├── curl.js             用 curl 发请求（本机 TLS 中间人 / 显式代理时）
 │       ├── dao/                纯 SQL：messages / sessions / users
 │       ├── db/                 init.js（建表 / 迁移）、inspect.js（查表）
-│       ├── middleware/         auth.js（attachUser / requireUser）
+│       ├── middleware/         auth.js（attachUser / requireUser）、cookies.js
 │       ├── routes/             chat / messages / persona / tts / auth
 │       └── services/           llm（模型）、tts（语音）、persona（角色卡）、
 │                               context（装配 + 摘要）、tokens（token 估算）

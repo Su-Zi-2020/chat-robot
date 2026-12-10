@@ -1,10 +1,10 @@
 // POST /api/tts —— 把一段文字合成语音。返回音频二进制；失败返回 JSON 信封。
 
 import { Router } from 'express';
-import { fail, CODE } from '../http.js';
+import { fail, CODE } from '../respond.js';
 import { requireUser } from '../middleware/auth.js';
 import { synthesize, TtsUnavailable } from '../services/tts.js';
-import { config } from '../config.js';
+import { config } from '../config/index.js';
 
 const CONTENT_TYPES = { mp3: 'audio/mpeg', wav: 'audio/wav', opus: 'audio/ogg' };
 

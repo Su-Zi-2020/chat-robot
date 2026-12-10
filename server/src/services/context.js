@@ -1,7 +1,7 @@
 // 上下文装配（读）与滚动摘要（写）。
 // 参数见 config.context；设计说明见根目录 README「核心设计」。
 
-import { config } from '../config.js';
+import { config } from '../config/index.js';
 import { getDatabase } from '../config/database.js';
 import { estimateMessages, estimateTokens } from './tokens.js';
 import { complete } from './llm.js';

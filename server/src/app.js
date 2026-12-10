@@ -8,8 +8,8 @@ import authRouter from './routes/auth.js';
 import personaRouter from './routes/persona.js';
 import ttsRouter from './routes/tts.js';
 import { attachUser } from './middleware/auth.js';
-import { success, fail, CODE } from './http.js';
-import { config } from './config.js';
+import { success, fail, CODE } from './respond.js';
+import { config } from './config/index.js';
 
 const app = express();
 

@@ -2,7 +2,7 @@
 // POST /api/persona/save 修改角色（需登录）
 
 import { Router } from 'express';
-import { success, fail, CODE } from '../http.js';
+import { success, fail, CODE } from '../respond.js';
 import { getPersona, savePersona } from '../services/persona.js';
 import { requireUser } from '../middleware/auth.js';
 

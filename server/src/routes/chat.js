@@ -2,12 +2,12 @@
 // 帧格式：{"type":"start"} / {"delta":"…"} / {"type":"done"} / {"type":"error","message":"…"}
 
 import { Router } from 'express';
-import { fail, CODE } from '../http.js';
+import { fail, CODE } from '../respond.js';
 import messagesDAO from '../dao/messages.dao.js';
 import { buildContext, compactIfNeeded } from '../services/context.js';
 import { streamModel, UpstreamError } from '../services/llm.js';
 import { requireUser } from '../middleware/auth.js';
-import { config, resolveModel } from '../config.js';
+import { config, resolveModel } from '../config/index.js';
 
 const router = Router();
 

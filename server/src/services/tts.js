@@ -1,18 +1,15 @@
 // TTS：文字 → 语音（Fish Audio），带文本清洗和磁盘缓存。
 // 未配置 key 或服务不可用时抛 TtsUnavailable，路由转成 503，不影响文字聊天。
 
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { config } from '../config.js';
+import { config } from '../config/index.js';
+import { curlRequest } from '../curl.js';
 
 const CACHE_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../data/tts-cache');
-const run = promisify(execFile);
 
 export class TtsUnavailable extends Error {}
 
@@ -60,30 +57,17 @@ export async function synthesize(text) {
     const cacheFile = join(CACHE_DIR, `${hash}.${format}`);
     if (existsSync(cacheFile)) return readFileSync(cacheFile);
 
-    const body = JSON.stringify({ text: clean, reference_id: modelId, format, latency: config.tts.latency });
+    const body = JSON.stringify({
+        text: clean,
+        reference_id: modelId,
+        format,
+        latency: config.tts.latency,
+    });
 
-    // 配了代理就直接走 curl：先 fetch 再回退会白等一次超时（10 秒以上）
-    let buf;
-    if (config.tts.proxy) {
-        buf = await synthesizeViaCurl({ body, proxy: config.tts.proxy });
-    } else {
-        try {
-            const res = await fetch(`${apiUrl}/v1/tts`, {
-                method: 'POST',
-                headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
-                body,
-                signal: AbortSignal.timeout(30_000),
-            });
-            if (!res.ok) {
-                const detail = (await res.text().catch(() => '')).slice(0, 200);
-                throw new TtsUnavailable(`TTS 返回 HTTP ${res.status}：${detail}`);
-            }
-            buf = Buffer.from(await res.arrayBuffer());
-        } catch (e) {
-            if (e instanceof TtsUnavailable) throw e;
-            throw new TtsUnavailable(`连不上 TTS 服务：${e.message}`);
-        }
-    }
+    // 配了代理就直接走 curl：Node 的 fetch 不读系统代理，先 fetch 再回退会白等一次超时
+    const buf = config.tts.proxy
+        ? await viaCurl(apiUrl, body)
+        : await viaFetch(apiUrl, apiKey, body);
 
     if (buf[0] === 0x7b) { // 以 '{' 开头的是 JSON 错误体，不能当音频缓存
         throw new TtsUnavailable(`TTS 返回了错误内容：${buf.toString('utf8').slice(0, 200)}`);
@@ -93,48 +77,43 @@ export async function synthesize(text) {
     return buf;
 }
 
-// 用 curl + 代理重试（Node 的 fetch 不走系统代理）
-async function synthesizeViaCurl({ body, proxy }) {
-    const stamp = `${process.pid}-${Date.now()}`;
-    const payload = join(tmpdir(), `tts-${stamp}.json`);
-    const out = join(tmpdir(), `tts-${stamp}.${config.tts.format}`);
-    writeFileSync(payload, body);
-
+async function viaFetch(apiUrl, apiKey, body) {
     try {
-        const { stdout } = await run(
-            'curl',
-            [
-                '-sS', '-m', '60',
-                '-x', proxy,
-                '-X', 'POST', `${config.tts.apiUrl}/v1/tts`,
-                '-H', `authorization: Bearer ${config.tts.apiKey}`,
-                '-H', 'content-type: application/json',
-                '--data-binary', `@${payload}`,
-                '-o', out,
-                '-w', '%{http_code}',
-            ],
-            { timeout: 70_000 },
-        );
-
-        const status = Number(stdout.trim());
-        if (status !== 200) {
-            const detail = existsSync(out) ? readFileSync(out, 'utf8').slice(0, 300) : '';
-            throw new TtsUnavailable(`TTS 返回 HTTP ${status}：${detail}`);
+        const res = await fetch(`${apiUrl}/v1/tts`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+            body,
+            signal: AbortSignal.timeout(30_000),
+        });
+        if (!res.ok) {
+            const detail = (await res.text().catch(() => '')).slice(0, 200);
+            throw new TtsUnavailable(`TTS 返回 HTTP ${res.status}：${detail}`);
         }
-
-        const buf = readFileSync(out);
-        if (!buf.length) throw new Error('curl 返回空内容');
-        return buf;
+        return Buffer.from(await res.arrayBuffer());
     } catch (e) {
         if (e instanceof TtsUnavailable) throw e;
-        throw new TtsUnavailable(`TTS 请求失败（经代理 ${proxy}）：${e.message}`);
-    } finally {
-        try {
-            const { unlinkSync } = await import('node:fs');
-            unlinkSync(payload);
-            unlinkSync(out);
-        } catch {
-            // 临时文件清理失败可以忽略
+        throw new TtsUnavailable(`连不上 TTS 服务：${e.message}`);
+    }
+}
+
+// 走本机代理时用。curl 的实现在 curl.js，和 GitHub OAuth 的兜底共用一份。
+async function viaCurl(apiUrl, body) {
+    try {
+        const { status, body: payload } = await curlRequest(`${apiUrl}/v1/tts`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${config.tts.apiKey}`, 'content-type': 'application/json' },
+            body,
+            proxy: config.tts.proxy,
+            timeoutMs: 60_000,
+        });
+
+        if (status !== 200) {
+            throw new TtsUnavailable(`TTS 返回 HTTP ${status}：${payload.toString('utf8').slice(0, 300)}`);
         }
+        if (!payload.length) throw new TtsUnavailable('TTS 返回空内容');
+        return payload;
+    } catch (e) {
+        if (e instanceof TtsUnavailable) throw e;
+        throw new TtsUnavailable(`TTS 请求失败（经代理 ${config.tts.proxy}）：${e.message}`);
     }
 }

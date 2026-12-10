@@ -1,7 +1,7 @@
 // 模型调用层：把 OpenAI 兼容接口的 SSE 流，包成一个异步生成器。
 // 上层（路由）只需要 for await 拿 delta，不用关心 HTTP 细节。
 
-import { config } from '../config.js';
+import { config } from '../config/index.js';
 
 // 上游（模型服务）出错时抛这个，路由据此返回 502 + code 2001
 export class UpstreamError extends Error {

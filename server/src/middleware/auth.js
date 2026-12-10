@@ -1,8 +1,8 @@
 // 登录态中间件：读完 cookie 里的 sid，查 sessions，挂 req.user。
 // 未登录时 req.user 为 null，不直接拦截（由路由自己决定要不要登录）。
 
-import { parseCookies } from '../cookies.js';
-import { fail, CODE } from '../http.js';
+import { parseCookies } from './cookies.js';
+import { fail, CODE } from '../respond.js';
 import sessionsDAO from '../dao/sessions.dao.js';
 import usersDAO from '../dao/users.dao.js';
 

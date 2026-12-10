@@ -2,13 +2,13 @@
 
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import { config } from '../config.js';
-import { success, fail, CODE } from '../http.js';
-import { parseCookies, setCookie, clearCookie } from '../cookies.js';
+import { config } from '../config/index.js';
+import { success, fail, CODE } from '../respond.js';
+import { parseCookies, setCookie, clearCookie } from '../middleware/cookies.js';
 import usersDAO from '../dao/users.dao.js';
 import sessionsDAO from '../dao/sessions.dao.js';
 import { SESSION_COOKIE } from '../middleware/auth.js';
-import { requestJson } from '../http-client.js';
+import { requestJson } from '../fetch-json.js';
 
 const STATE_COOKIE = 'oauth_state';
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
