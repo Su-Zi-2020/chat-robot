@@ -42,6 +42,12 @@ export const config = {
     summaryModel: process.env.SUMMARY_MODEL ?? 'deepseek-flash', // 摘要用便宜模型
     context: contextConfig, // 上下文与压缩参数，见 config/context.js
 
+    // 单条回复的 token 安全上限（防跑飞，不是精确长度开关）。
+    // 注意：当前模型是推理模型，max_tokens 是「思考 + 正文」共用的预算。
+    // 实测 reasoning 波动很大（55~296 token），设小了正文会被挤成空 —— 后端已把
+    // 空回复转成 error 帧且不写历史。想控制回复长短，主要靠 prompt 里的硬约束。
+    streamMaxTokens: Number(process.env.STREAM_MAX_TOKENS ?? 800),
+
     // TTS（Fish Audio）：没有配置 key 时 /api/tts 返回 503，不影响文字聊天
     tts: {
         apiUrl: (process.env.FISH_API_URL ?? 'https://api.fish.audio').replace(/\/+$/, ''),

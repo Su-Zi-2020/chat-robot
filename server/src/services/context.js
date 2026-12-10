@@ -9,6 +9,17 @@ import { personaMessages } from './persona.js';
 
 const C = config.context;
 
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+// 当前时间。缺了它，「今天」「上周」「明天」这类指代模型一个都解析不了，
+// 问日期也会瞎编 —— 聊天场景里时间是最基础的索引。
+function timeContext(now = new Date()) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    return { role: 'system', content: `当前时间：${date} ${WEEKDAYS[now.getDay()]} ${time}` };
+}
+
 // 单条消息过长时截断：保留开头和结尾（信息通常在首尾），中间省略。
 // 只作用于历史消息，不影响新输入（新输入由路由校验）。
 function clipMessage(content) {
@@ -66,9 +77,12 @@ export function buildContext(userId) {
     // 2) 角色卡：人设放最前，复述放最后（防人设被长历史稀释）
     const persona = personaMessages();
 
-    // 3) 摘要 + 原文超出预算时，从最老的原文开始丢（成对丢，保持问答完整）
+    // 3) 拼装：[人设] → [摘要] → [当前时间] → 原文 → [复述]
+    //    时间故意放在摘要之后：不打断「人设 + 摘要」这段稳定前缀（前缀缓存能命中），
+    //    又足够靠前，让模型在理解本轮输入时已经知道「今天」是哪天。
     const parts = [persona.head];
     if (summary) parts.push({ role: 'system', content: `以下是更早对话的摘要：\n${summary}` });
+    parts.push(timeContext());
 
     const tailParts = persona.tail ? [persona.tail] : [];
     let used = estimateMessages(parts) + estimateMessages(recent) + estimateMessages(tailParts);

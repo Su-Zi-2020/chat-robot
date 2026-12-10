@@ -16,6 +16,9 @@ export class UpstreamError extends Error {
  * @param {object} opts
  * @param {Array<{role:string, content:string}>} opts.messages 完整上下文（含本轮用户消息）
  * @param {AbortSignal} [opts.signal] 外部取消信号（客户端断开时中断上游）
+ * @param {number} [opts.maxTokens] 单条回复上限（含推理模型的思考 token），默认取 config.streamMaxTokens
+ * @param {(usage:object)=>void} [opts.onUsage] 流结束时回调 token 用量（用于成本统计）
+ * @param {(reason:string)=>void} [opts.onFinish] 回调结束原因：stop / length（被上限截断）等
  * @yields {string} 增量文本
  */
 const TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS ?? 60_000);
@@ -27,7 +30,14 @@ function withTimeout(signal) {
     return { signal: AbortSignal.any([signal, timeout]), isTimeout: () => timeout.aborted };
 }
 
-export async function* streamModel({ messages, signal: outerSignal, model }) {
+export async function* streamModel({
+    messages,
+    signal: outerSignal,
+    model,
+    maxTokens = config.streamMaxTokens,
+    onUsage,
+    onFinish,
+}) {
     if (!config.apiKey) {
         throw new UpstreamError('服务端没有配置 API key（环境变量 DEEPSEEK_API_KEY 或 server/config/config.js）', 500);
     }
@@ -42,7 +52,14 @@ export async function* streamModel({ messages, signal: outerSignal, model }) {
                 'content-type': 'application/json',
                 authorization: `Bearer ${config.apiKey}`,
             },
-            body: JSON.stringify({ model: model ?? config.model, messages, stream: true }),
+            body: JSON.stringify({
+                model: model ?? config.model,
+                messages,
+                stream: true,
+                max_tokens: maxTokens,
+                // 流式默认不返回用量，要显式要一次（最后一帧带 usage）
+                stream_options: { include_usage: true },
+            }),
             signal,
         });
     } catch (e) {
@@ -76,8 +93,13 @@ export async function* streamModel({ messages, signal: outerSignal, model }) {
             if (data === '[DONE]') return; // OpenAI 约定的结束标记
 
             try {
-                const delta = JSON.parse(data).choices?.[0]?.delta?.content;
+                const json = JSON.parse(data);
+                const choice = json.choices?.[0];
+                const delta = choice?.delta?.content;
                 if (delta) yield delta; // 只产出正文增量
+                if (choice?.finish_reason && onFinish) onFinish(choice.finish_reason);
+                // 开了 stream_options.include_usage 后，最后一帧 choices 为空、只带 usage
+                if (json.usage && onUsage) onUsage(json.usage);
             } catch {
                 // 非 JSON 行（部分网关会插注释），跳过
             }

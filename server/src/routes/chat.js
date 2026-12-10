@@ -40,7 +40,21 @@ router.post('/', requireUser, async (req, res) => { // 主流程：校验 → �
         if (!res.writableEnded) controller.abort(); // 正常结束时 writableEnded 为 true
     });
 
-    const stream = streamModel({ messages, signal: controller.signal, model: pickedModel });
+    // 本轮 token 用量 + 结束原因（流结束时由 llm.js 回调填入），用于成本统计与诊断
+    let usage = null;
+    let finishReason = '';
+
+    const stream = streamModel({
+        messages,
+        signal: controller.signal,
+        model: pickedModel,
+        onUsage: (u) => {
+            usage = u;
+        },
+        onFinish: (r) => {
+            finishReason = r;
+        },
+    });
 
     // 先拉第一帧再建连：这样上游失败时还能返回 JSON 信封
     let first;
@@ -77,6 +91,17 @@ router.post('/', requireUser, async (req, res) => { // 主流程：校验 → �
             send({ delta });
         }
 
+        // 空回复：推理模型可能把 max_tokens 全花在思考上（实测 maxTokens=20 时正文为空）。
+        // 这种情况绝不能写进历史，否则会留下一条空消息污染后续所有装配。
+        if (!reply.trim()) {
+            console.error(
+                `[chat] 空回复 user=${req.user.id} finish=${finishReason || '?'} ` +
+                    `usage=${JSON.stringify(usage)}`,
+            );
+            send({ type: 'error', message: '这次没说出话来，再试一次？' });
+            return; // finally 会 res.end()
+        }
+
         send({ type: 'done' });
 
         try {
@@ -88,6 +113,13 @@ router.post('/', requireUser, async (req, res) => { // 主流程：校验 → �
 
         // 异步压缩：不阻塞这次回复，失败也只记日志（下次再压）
         compactIfNeeded(req.user.id).catch((e) => console.error('[context] 压缩失败:', e.message));
+
+        // 一行结构化日志：谁、花了多少 token、回了多长、有没有被截断。没有它就等于盲飞
+        console.log(
+            `[chat] user=${req.user.id} in=${usage?.prompt_tokens ?? '?'} ` +
+                `out=${usage?.completion_tokens ?? '?'} chars=${reply.length} ` +
+                `finish=${finishReason || '?'}${finishReason === 'length' ? ' ⚠️被max_tokens截断' : ''}`,
+        );
     } catch (e) {
         if (controller.signal.aborted) {
             // 客户端主动断开：不写历史，安静结束
