@@ -1,6 +1,6 @@
 // 角色卡：单例（id = 1），进程内缓存，保存后失效重读。
 //
-// 运行时人设只来自 persona 表。server/persona/SOUL.md、SKILL.md 是「源文件」
+// 运行时人设只来自 persona 表。docs/SOUL.md、docs/SKILL.md 是「源文件」
 // （给人读的完整设定），不进入上下文 —— 要让设定生效，得提炼进 persona 表的
 // prompt / examples（走 /api/persona/save，或直接改库）。
 

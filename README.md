@@ -51,7 +51,6 @@ agent/
 ├── web/                  Vue 3 + Vite（5173）
 │   └── src/              api.js（后端调用唯一出口）· views/ChatView.vue
 ├── server/               Express（3100）
-│   ├── persona/          角色设定源文件 SOUL.md / SKILL.md（不进上下文）
 │   ├── config/config.js  本地配置（含 key，gitignore）
 │   └── src/
 │       ├── app.js  server.js   入口：组装 / 监听
@@ -61,7 +60,7 @@ agent/
 │       ├── middleware/         auth · cookies
 │       ├── db/                 数据层：index（连接）· schema（建表）· inspect · dao/
 │       └── config/             配置：index · context（上下文参数）
-└── docs/api.md           接口契约
+└── docs/                  api.md（接口契约）· SOUL.md + SKILL.md（角色素材，不进上下文）
 ```
 
 **依赖方向是单向的**：`routes → services → db/dao → db/index`。
@@ -105,7 +104,7 @@ token）、`messages`、`conversation_state`（摘要 + 游标）、`persona`（
 
 | 位置 | 是什么 | 进上下文？ |
 |---|---|---|
-| `server/persona/SOUL.md` + `SKILL.md` | 编写用的完整设定（约 1.8 万字） | ❌ |
+| `docs/SOUL.md` + `docs/SKILL.md` | 编写用的完整设定（约 1.8 万字） | ❌ |
 | `persona` 表：`prompt` + `examples` + `tail_prompt` | 运行时实际使用的版本 | ✅ |
 
 不直接塞源文件的原因：实测每轮约 11k token、占 45% 上下文预算，且规则太多时模型只会抓住
@@ -140,7 +139,7 @@ token）、`messages`、`conversation_state`（摘要 + 游标）、`persona`（
 | 问题 | 说明 |
 |---|---|
 | 没有测试 | 压缩、摘要、装配出错是**静默**的（AI 莫名忘事），最该补 |
-| 人设两处不同步 | 改 `persona/*.md` 不会自动生效，得手动提炼进表 |
+| 人设两处不同步 | 改 `docs/SOUL.md`、`SKILL.md` 不会自动生效，得手动提炼进表 |
 | 没有长期记忆 | 跨会话只靠一段摘要，记不住「你是谁」 |
 | 换网关风险 | 一次请求里有 2–3 条 `system` 消息（人设 / 摘要 / 复述），部分 OpenAI 兼容网关只认第一条 |
 
