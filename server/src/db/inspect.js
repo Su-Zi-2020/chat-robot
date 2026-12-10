@@ -1,7 +1,7 @@
 // 快速查看数据库：npm run db:tables
 // 不用打开 VS Code 也能确认表结构和行数。
 
-import { getDatabase } from '../config/database.js';
+import { getDatabase } from './index.js';
 
 const db = getDatabase();
 

@@ -3,12 +3,12 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { config } from '../config/index.js';
-import { success, fail, CODE } from '../respond.js';
+import { success, fail, CODE } from '../http/respond.js';
 import { parseCookies, setCookie, clearCookie } from '../middleware/cookies.js';
-import usersDAO from '../dao/users.dao.js';
-import sessionsDAO from '../dao/sessions.dao.js';
+import usersDAO from '../db/dao/users.js';
+import sessionsDAO from '../db/dao/sessions.js';
 import { SESSION_COOKIE } from '../middleware/auth.js';
-import { requestJson } from '../fetch-json.js';
+import { requestJson } from '../http/fetch-json.js';
 
 const STATE_COOKIE = 'oauth_state';
 const SESSION_TTL = 30 * 24 * 3600 * 1000;

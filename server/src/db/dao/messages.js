@@ -1,7 +1,7 @@
 // 消息表的读写。所有 SQL 都在这里，路由只调方法。
 // 参考 novel-server 的 dao/*.dao.js：class + 导出单例。
 
-import { getDatabase } from '../config/database.js';
+import { getDatabase } from '../index.js';
 
 class MessagesDAO {
     // 所有查询都按 user_id 过滤；传 null 表示未登录的匿名历史。

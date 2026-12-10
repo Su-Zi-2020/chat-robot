@@ -4,7 +4,7 @@
 // （给人读的完整设定），不进入上下文 —— 要让设定生效，得提炼进 persona 表的
 // prompt / examples（走 /api/persona/save，或直接改库）。
 
-import { getDatabase } from '../config/database.js';
+import { getDatabase } from '../db/index.js';
 import { estimateTokens } from './tokens.js';
 
 let cache = null;

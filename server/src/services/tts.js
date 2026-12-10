@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { config } from '../config/index.js';
-import { curlRequest } from '../curl.js';
+import { curlRequest } from '../http/curl.js';
 
 const CACHE_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../data/tts-cache');
 

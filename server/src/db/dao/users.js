@@ -1,6 +1,6 @@
 // 用户表读写：GitHub 账号 → 本地用户。
 
-import { getDatabase } from '../config/database.js';
+import { getDatabase } from '../index.js';
 
 class UsersDAO {
     findByGithubId(githubId) { // 用 github_id 查，不用 login（login 会改）

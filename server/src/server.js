@@ -1,7 +1,7 @@
 // 进程入口：监听端口 + 友好的端口占用提示。
 
 import app from './app.js';
-import sessionsDAO from './dao/sessions.dao.js';
+import sessionsDAO from './db/dao/sessions.js';
 import { checkContextBudget } from './config/context.js';
 import { personaMessages } from './services/persona.js';
 import { estimateMessages } from './services/tokens.js';

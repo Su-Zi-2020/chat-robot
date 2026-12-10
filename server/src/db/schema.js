@@ -1,7 +1,7 @@
 // 建表脚本：npm run db:init
 // 参考 novel-server 的 novelDb/init.js —— 用 IF NOT EXISTS，可重复执行。
 
-import { getDatabase } from '../config/database.js';
+import { getDatabase } from './index.js';
 
 const db = getDatabase();
 

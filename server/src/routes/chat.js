@@ -2,8 +2,8 @@
 // 帧格式：{"type":"start"} / {"delta":"…"} / {"type":"done"} / {"type":"error","message":"…"}
 
 import { Router } from 'express';
-import { fail, CODE } from '../respond.js';
-import messagesDAO from '../dao/messages.dao.js';
+import { fail, CODE } from '../http/respond.js';
+import messagesDAO from '../db/dao/messages.js';
 import { buildContext, compactIfNeeded } from '../services/context.js';
 import { streamModel, UpstreamError } from '../services/llm.js';
 import { requireUser } from '../middleware/auth.js';

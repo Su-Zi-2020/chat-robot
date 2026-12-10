@@ -11,7 +11,7 @@
 |---|---|---|
 | 流式对话（SSE） | ✅ | `routes/chat.js` + `services/llm.js` |
 | 多用户 + GitHub 登录 | ✅ | `routes/auth.js` |
-| 历史持久化（SQLite） | ✅ | `dao/messages.dao.js` |
+| 历史持久化（SQLite） | ✅ | `db/dao/messages.js` |
 | 超长对话压缩 | ✅ | `services/context.js` |
 | 角色卡 | ✅ | `persona` 表 |
 | 语音（Fish Audio） | ✅ | `services/tts.js` |
@@ -54,13 +54,18 @@ agent/
 │   ├── persona/          角色设定源文件 SOUL.md / SKILL.md（不进上下文）
 │   ├── config/config.js  本地配置（含 key，gitignore）
 │   └── src/
-│       ├── app.js  server.js
-│       ├── respond.js  fetch-json.js  curl.js
-│       ├── config/       index.js · context.js · database.js
-│       ├── middleware/   auth.js · cookies.js
-│       └── dao/  db/  routes/  services/
+│       ├── app.js  server.js   入口：组装 / 监听
+│       ├── http/               公共件：respond（信封）· fetch-json · curl
+│       ├── routes/             路由：只做参数校验 + 转发
+│       ├── services/           业务：llm · persona · context · tts · tokens
+│       ├── middleware/         auth · cookies
+│       ├── db/                 数据层：index（连接）· schema（建表）· inspect · dao/
+│       └── config/             配置：index · context（上下文参数）
 └── docs/api.md           接口契约
 ```
+
+**依赖方向是单向的**：`routes → services → db/dao → db/index`。
+连接、建表、DAO 都归数据层，统一放在 `db/` 下，不往业务层反向依赖。
 
 **读代码的顺序**：`app.js`（有哪些路由）→ `routes/chat.js`（一次请求全流程）→ `services/context.js`（上下文与压缩）→ `services/persona.js`（人设）→ `web/src/api.js`。
 
@@ -92,7 +97,7 @@ agent/
 | 单条消息字符上限 | `MAX_MESSAGE_CHARS` | 2000 |
 
 **数据模型**：五张表。`users`（`github_id` 做唯一键，改名字不丢账号）、`sessions`（不存 GitHub
-token）、`messages`、`conversation_state`（摘要 + 游标）、`persona`（单例）。建表见 `db/init.js`。
+token）、`messages`、`conversation_state`（摘要 + 游标）、`persona`（单例）。建表见 `db/schema.js`。
 
 ## 角色卡
 

@@ -2,9 +2,9 @@
 // 未登录时 req.user 为 null，不直接拦截（由路由自己决定要不要登录）。
 
 import { parseCookies } from './cookies.js';
-import { fail, CODE } from '../respond.js';
-import sessionsDAO from '../dao/sessions.dao.js';
-import usersDAO from '../dao/users.dao.js';
+import { fail, CODE } from '../http/respond.js';
+import sessionsDAO from '../db/dao/sessions.js';
+import usersDAO from '../db/dao/users.js';
 
 export const SESSION_COOKIE = 'sid';
 

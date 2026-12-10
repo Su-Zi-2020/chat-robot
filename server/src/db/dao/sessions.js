@@ -1,7 +1,7 @@
 // 登录会话：token → user_id，带过期时间。
 
 import { randomUUID } from 'node:crypto';
-import { getDatabase } from '../config/database.js';
+import { getDatabase } from '../index.js';
 
 const TTL = 30 * 24 * 3600 * 1000; // 30 天
 
