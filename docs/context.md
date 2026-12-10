@@ -36,8 +36,8 @@ maxInputTokens > compactTriggerTokens + summaryMaxTokens + 保留区
 [system]   末尾复述（tail_prompt）     ← 常驻，放在最后防稀释
 ```
 
-角色卡内容来自单例表 `persona`（`services/persona.js`，进程内缓存，保存后失效）。
-完整人设文件在 `server/persona/`（SOUL.md + SKILL.md），由 `config.personaFullText` 控制是否全文注入。
+角色卡内容**只**来自单例表 `persona`（`services/persona.js`，进程内缓存，保存后失效）。
+`server/persona/SOUL.md`、`SKILL.md` 是编写用的源文件，**不进入上下文**；要给模型用，得提炼进 `persona` 表的 `prompt` / `examples`。
 
 ## 装配 `buildContext(userId)`
 

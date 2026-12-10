@@ -42,10 +42,6 @@ export const config = {
     summaryModel: process.env.SUMMARY_MODEL ?? 'deepseek-flash', // 摘要用便宜模型
     context: contextConfig, // 上下文与压缩参数，见 config/context.js
 
-    // 角色设定的来源：true = 把 docs/persona/SOUL.md + SKILL.md 全文塞进上下文；
-    // false = 只用 persona 表里的精简版。文件不存在时自动退回精简版。
-    personaFullText: (process.env.PERSONA_FULL ?? '1') === '1',
-
     // TTS（Fish Audio）：没有配置 key 时 /api/tts 返回 503，不影响文字聊天
     tts: {
         apiUrl: (process.env.FISH_API_URL ?? 'https://api.fish.audio').replace(/\/+$/, ''),
