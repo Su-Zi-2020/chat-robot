@@ -1,6 +1,6 @@
-# 接口规范 · v0.3
+# 接口规范 · v0.7
 
-> 状态：**已实现并验证**（2026-10-27）。
+> 状态：**已实现并验证**（最后更新 2026-12-11）。
 > Base URL：`http://localhost:3100`（开发时前端经 Vite proxy 以 `/api` 前缀访问）。
 > 改接口时，请同步改前端 `web/src` 与本文档。
 
@@ -149,6 +149,18 @@ Content-Type: application/json
 
 数据存在 SQLite（`server/data/agent.db`），重启不丢。
 
+### 清空历史
+
+```http
+POST /api/messages/clear
+```
+
+删除当前用户的**全部消息 + 摘要**（不可恢复），返回删除条数：
+
+```json
+{ "code": 0, "message": "success", "data": { "removed": 10 } }
+```
+
 ## 3. 公开配置
 
 前端用它渲染输入上限等，**不需要登录**。
@@ -199,17 +211,7 @@ POST /api/persona/save
 
 限制：`name` ≤20 字、`prompt` ≤1000 字、`tailPrompt` ≤120 字、`examples` ≤5 组且每组 ≤100 字。
 
-### 清空历史
-
-```http
-POST /api/messages/clear
-```
-
-删除当前用户的**全部消息 + 摘要**（不可恢复），返回删除条数：
-
-```json
-{ "code": 0, "message": "success", "data": { "removed": 10 } }
-```
+> 这些上限是**运行时约束**（`routes/persona.js` 的 `LIMITS`）。要放更长的人设或更多示例，得同时改这里和 `LIMITS`。
 
 ## 5. 登录接口
 
@@ -232,16 +234,41 @@ POST /api/messages/clear
 | 换 token / 拉用户失败 | 502 | 2001 |
 | 服务端没配 GitHub OAuth | 500 | 5000 |
 
-## 6. 规划中（未实现，勿依赖）
+## 6. POST /api/tts（语音合成）
+
+需要登录。把一段文字合成语音，**成功返回音频二进制**（不是 JSON 信封），失败才返回信封。
+
+```http
+POST /api/tts
+{ "text": "嗯…那就别撑了。" }
+```
+
+- 成功：`200`，`content-type` 由 `FISH_FORMAT` 决定（默认 `audio/mpeg`），body 是音频字节
+- 文本上限 **500 字**；前端按句切分后逐句调用
+- 合成前会清洗：舞台提示 `（笑）`、`（叹气）` 等转成真实感叹词，其余括号动作和 Markdown 符号直接删掉
+- 相同文本命中磁盘缓存（`server/data/tts-cache/`），不会重复计费
+
+**失败**：
+
+| 触发条件 | HTTP | code |
+|---|---|---|
+| `text` 为空 / 超 500 字 | 400 | 1001 |
+| 未登录 | 401 | 1005 |
+| 未配置 Fish Audio key / modelId | 503 | 2001 |
+| 上游合成失败或超时 | 503 | 2001 |
+
+**降级**：语音失败不影响文字聊天，前端吞掉错误即可。
+
+## 7. 规划中（未实现，勿依赖）
 
 | 变更 | 说明 |
 |---|---|
-| `POST /api/chat` 改 SSE 流式 | 届时信封不再适用，改为 `data: {"delta":…}` 帧 |
 | 请求体加 `sessionId` | 多会话隔离 |
 | `POST /api/messages` 加分页 | `{ limit, before }` |
-| `POST /api/clear` | 清空会话（本期不做） |
+| 长期记忆 | 新增 `memories` 表 + `recall` 注入，见 `database.md` |
+| 世界书 / 按需设定 | 关键词命中才注入场景卡 |
 
-## 7. 契约测试（复制即跑）
+## 8. 契约测试（复制即跑）
 
 ```bash
 BASE=http://localhost:3100
@@ -263,7 +290,7 @@ curl -s -X POST $BASE/nope -H "$J" -d '{}'
 | 空 text / 非字符串 / 坏 JSON | 400 | 1001 / 1002 |
 | 未知接口 | 404 | 1004 |
 
-## 8. 变更记录
+## 9. 变更记录
 
 | 日期 | 变更 |
 |---|---|
@@ -273,3 +300,4 @@ curl -s -X POST $BASE/nope -H "$J" -d '{}'
 | 2026-10-27 v0.4 | `/api/chat` 改为 SSE 流式（mock 数据）；流开始后不再返回信封 |
 | 2026-10-27 v0.5 | 接入 DeepSeek 真实模型；新增 `UPSTREAM=2001`、`error` 帧；支持多轮历史 |
 | 2026-10-27 v0.6 | **强制 GitHub 登录**：chat/messages 需登录态，新增 `UNAUTHORIZED=1005` |
+| 2026-12-11 v0.7 | 补 `/api/tts`、`/api/persona/save`、`/api/messages/clear` 文档；移除「SSE 仍规划中」的过时说明 |

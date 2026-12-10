@@ -1,11 +1,12 @@
 # 数据库结构
 
-SQLite，文件在 `server/data/agent.db`（已 gitignore）。三张表，关系很简单：
+SQLite，文件在 `server/data/agent.db`（已 gitignore）。五张表：
 
 ```
-users 1 ──── N sessions      （一个用户可以有多个登录会话：多设备/多浏览器）
-users 1 ──── N messages      （一个用户的历史）
-messages.user_id IS NULL ──── 未登录的匿名历史
+users 1 ──── N sessions              （一个用户可以有多个登录会话：多设备/多浏览器）
+users 1 ──── N messages              （一个用户的历史）
+users 1 ──── 1 conversation_state    （一个用户一条对话流：滚动摘要 + 压缩游标）
+persona                               （角色卡，单例表，永远只有 id = 1）
 ```
 
 建表脚本：`server/src/db/init.js`（`npm run db:init`，可重复执行）。
@@ -60,12 +61,48 @@ messages.user_id IS NULL ──── 未登录的匿名历史
 **强制登录后**：所有消息都挂在具体用户上，没有匿名桶。`npm run db:init` 会把
 旧表（user_id 可空）重建成 NOT NULL，并丢弃无主的匿名消息。
 
+## conversation_state
+
+每个用户一条，存「更早对话的压缩结果」和「已经压到哪条消息」。
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| `user_id` | INTEGER | PK, FK → users(id) | 一个用户只有一条 |
+| `summary` | TEXT | NOT NULL, 默认 '' | 滚动摘要（更早对话的压缩版） |
+| `summary_until_id` | INTEGER | NOT NULL, 默认 0 | 摘要已覆盖到的最大 `messages.id` |
+| `updated_at` | INTEGER | NOT NULL | 上次压缩时间 |
+
+**关键不变量**：`summary_until_id` 之后的消息必须**全部**发给模型。否则会出现
+「既不在摘要里、也没发出去」的空洞——模型会莫名其妙忘事。
+
+压缩逻辑在 `server/src/services/context.js`（`compactIfNeeded`），设计说明见 `context.md`。
+
+## persona
+
+角色卡，单例表（`CHECK (id = 1)`），全局共享，所有用户看到同一个角色。
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| `id` | INTEGER | PK, CHECK(id = 1) | 永远是 1 |
+| `name` | TEXT | NOT NULL | 角色名 |
+| `avatar` | TEXT | 可空 | emoji 或图片地址 |
+| `prompt` | TEXT | NOT NULL | **核心人设**，进系统提示 |
+| `examples` | TEXT | 可空 | JSON：`[["用户说","她说"], ...]`，渲染成示例 |
+| `tail_prompt` | TEXT | 可空 | 末尾复述，放在历史之后防稀释 |
+| `updated_at` | INTEGER | NOT NULL | 修改时间 |
+
+**注意**：`server/persona/SOUL.md`、`SKILL.md` 是编写用的**源文件**，不进上下文。
+运行时只读这张表。改设定的流程是「改源文件 → 提炼进这张表 → 重启」。
+
 ## 典型查询
 
 ```sql
--- 带上下文调模型：取某用户最近 20 条（先倒序取，再翻转）
-SELECT id, role, content, created_at
-FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT 20;
+-- 装配上下文：取摘要之后【全部】原文（不是只取最近 N 条，否则会出现空洞）
+SELECT id, role, content FROM messages
+WHERE user_id = ? AND id > ? ORDER BY id;      -- ? = summary_until_id
+
+-- 压缩时确定保留区：最近 24 条不动
+SELECT id FROM messages WHERE user_id = ? AND id > ? ORDER BY id DESC LIMIT 24;
 
 -- 历史接口：全量
 SELECT id, role, content, created_at AS createdAt
