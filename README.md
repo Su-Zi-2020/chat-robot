@@ -14,6 +14,7 @@
 | 历史持久化（SQLite） | ✅ | `db/dao/messages.js` |
 | 超长对话压缩 | ✅ | `services/context.js` |
 | 角色卡 | ✅ | `persona` 表 |
+| 模型可选 | ✅ | 前端下拉 / 请求体 `model`，见 `config/index.js` 的 `MODELS` |
 | 语音（Fish Audio） | ✅ | `services/tts.js` |
 | 长期记忆 | ❌ | `../companion/` 有 Python 原型，待移植 |
 | 世界书 / 按需设定 | ❌ | — |
