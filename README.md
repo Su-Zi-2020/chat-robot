@@ -25,7 +25,7 @@
 # 后端 → http://localhost:3100
 cd server && npm install && npm run db:init && npm run dev
 
-# 前端 → http://localhost:5173（打开这个，不是 3100）
+# 前端 → http://localhost:5174（打开这个，不是 3100）
 cd web && npm install && npm run dev
 ```
 
@@ -48,7 +48,7 @@ export GITHUB_CLIENT_ID=xxx  GITHUB_CLIENT_SECRET=xxx
 
 ```
 agent/
-├── web/                  Vue 3 + Vite（5173）
+├── web/                  Vue 3 + Vite（5174）
 │   └── src/              api.js（后端调用唯一出口）· views/ChatView.vue
 ├── server/               Express（3100）
 │   ├── config/config.js  本地配置（含 key，gitignore）

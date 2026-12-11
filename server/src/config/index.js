@@ -65,6 +65,6 @@ export const config = {
         // 必须和 GitHub OAuth App 里登记的 Redirect URI 完全一致
         callbackUrl: process.env.GITHUB_CALLBACK_URL
             ?? fileConfig.github?.callbackUrl
-            ?? 'http://localhost:5173/api/auth/github/callback',
+            ?? 'http://localhost:5174/api/auth/github/callback',
     },
 };
