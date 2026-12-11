@@ -48,6 +48,13 @@ export const config = {
     // 空回复转成 error 帧且不写历史。想控制回复长短，主要靠 prompt 里的硬约束。
     streamMaxTokens: Number(process.env.STREAM_MAX_TOKENS ?? 800),
 
+    // 回复里的换行怎么处理（详见 services/llm.js 顶部注释）：
+    //   'truncate' 到换行就停 —— 省 token，但会把「想列 3 点」砍成只剩 1 点
+    //   'strip'    把换行换成空格 —— 内容全留，但列点会挤在一行
+    //   'off'      原样返回
+    // 用环境变量 NEWLINE_MODE 切，或改这里。
+    newlineMode: process.env.NEWLINE_MODE ?? 'strip',
+
     // TTS（Fish Audio）：没有配置 key 时 /api/tts 返回 503，不影响文字聊天
     tts: {
         apiUrl: (process.env.FISH_API_URL ?? 'https://api.fish.audio').replace(/\/+$/, ''),
