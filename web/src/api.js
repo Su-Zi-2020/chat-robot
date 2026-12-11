@@ -94,12 +94,11 @@ export async function logout() { // 清服务端 session + cookie
  *
  * @returns {Promise<string>} 完整回复文本
  */
-export async function streamChat({ text, model, onDelta, signal }) { // 流式对话：返回完整文本，边收边回调
+export async function streamChat({ text, onDelta, signal }) { // 流式对话：返回完整文本，边收边回调
     const res = await fetch('/api/chat', {
         method: 'POST',
         headers: JSON_HEADERS,
-        // model 可选：不传就用后端默认（config.model），后端 resolveModel 认 key 或 id
-        body: JSON.stringify(model ? { text, model } : { text }),
+        body: JSON.stringify({ text }),
         signal, // 外部可中断（关页面 / 停止按钮）
     });
 

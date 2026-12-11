@@ -14,9 +14,6 @@
                 </div>
                 <div class="actions">
                     <template v-if="user">
-                        <select v-if="models.length > 1" v-model="model" class="model" :disabled="streaming" title="用哪个模型回这一轮">
-                            <option v-for="m in models" :key="m.id" :value="m.id">{{ m.label }}</option>
-                        </select>
                         <span class="who">{{ user.login }}</span>
                         <button class="link danger" :disabled="streaming" @click="doClear">清空</button>
                         <button class="link" @click="doLogout">退出</button>
@@ -76,8 +73,6 @@ const listEl = ref(null); // 消息列表 DOM，用于滚动
 const inputEl = ref(null); // 输入框 DOM，用于聚焦
 const user = ref(null); // 当前登录用户，null = 未登录
 const maxInputChars = ref(2000); // 单条输入上限，从后端配置读
-const models = ref([]); // 可选模型 [{ key, id, label }]，来自 /api/config
-const model = ref(''); // 本轮用的模型 id；空 = 用后端默认
 const persona = ref({ name: '', avatar: '' }); // 角色名与头像
 const avatarUrl = ref(''); // 头像图片地址（空则用 emoji 兜底）
 
@@ -122,7 +117,6 @@ async function send() {
     try {
         await streamChat({
             text,
-            model: model.value || undefined, // 空则用后端默认
             onDelta: (delta) => {
                 messages.value[index].content += delta;
                 scrollToBottom();
@@ -151,8 +145,6 @@ async function doLogout() {
 onMounted(async () => {
     const [cfg, p] = await Promise.all([fetchConfig(), fetchPersona().catch(() => null)]);
     maxInputChars.value = cfg.maxInputChars ?? 2000;
-    models.value = cfg.models ?? [];
-    model.value = cfg.model ?? ''; // 默认选中后端当前模型
     if (p) {
         persona.value = p;
         // persona.avatar 是图片地址时用它，否则保持 emoji
@@ -277,20 +269,6 @@ header {
 
 .actions { display: flex; align-items: center; gap: 14px; }
 .who { font-size: 12px; color: #6c837a; }
-
-/* 模型切换：默认隐藏（只有 /api/config 返回多个模型时才出现） */
-.model {
-    border: 1px solid #d6e6db;
-    border-radius: 6px;
-    background: #fff;
-    color: #6c837a;
-    font-size: 12px;
-    padding: 2px 4px;
-    cursor: pointer;
-    outline: none;
-}
-.model:hover { border-color: #cfe7d8; color: #2f5d4a; }
-.model:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .link {
     border: 0;
