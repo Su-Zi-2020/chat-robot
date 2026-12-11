@@ -8,7 +8,8 @@
         "db:init": "node src/db/schema.js",
         "db:tables": "node src/db/inspect.js",
         "db:reset": "rm -f data/agent.db data/agent.db-wal data/agent.db-shm && node src/db/schema.js",
-        "persona:seed": "node src/db/seed-persona.js"
+        "persona:seed": "node src/db/seed-persona.js",
+        "eval:persona": "node scripts/eval-persona.js"
     },
     "dependencies": {
         "better-sqlite3": "^13.0.3",

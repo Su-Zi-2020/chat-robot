@@ -53,7 +53,7 @@ export const config = {
     //   'strip'    把换行换成空格 —— 内容全留，但列点会挤在一行
     //   'off'      原样返回
     // 用环境变量 NEWLINE_MODE 切，或改这里。
-    newlineMode: process.env.NEWLINE_MODE ?? 'strip',
+    newlineMode: process.env.NEWLINE_MODE ?? 'truncate',
 
     // TTS（Fish Audio）：没有配置 key 时 /api/tts 返回 503，不影响文字聊天
     tts: {
