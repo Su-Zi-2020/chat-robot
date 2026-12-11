@@ -8,11 +8,11 @@ import { requireUser } from '../middleware/auth.js';
 
 const LIMITS = {
     name: 20,
-    prompt: 1000,
-    tailPrompt: 120,
+    prompt: 2000, // 人设正文：留够空间写硬约束（长度/禁词/边界）
+    tailPrompt: 400, // 末尾复述：现在装的是「说话方式」的 8 条硬规则，比原来长
     avatar: 200, // emoji 或图片地址（/avatar.jpg、https://…）
-    examples: 5,
-    example: 100,
+    examples: 24, // 示例是风格的真正载体 —— 3 条覆盖不了长尾情境
+    example: 80, // 每条示例要短，短示例才会教出短回复
 };
 
 const router = Router();

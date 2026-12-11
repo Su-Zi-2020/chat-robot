@@ -156,12 +156,19 @@ token）、`messages`、`conversation_state`（摘要 + 游标）、`persona`（
 不直接塞源文件的原因：实测每轮约 11k token、占 45% 上下文预算，且规则太多时模型只会抓住
 最突出的两三个特征，绝大多数不生效。
 
-改人设流程：**改源文件 → 提炼进 `persona` 表**（`POST /api/persona/save` 或直接改库）→ 重启。
+改人设流程：**改 `server/src/db/seed-persona.js` → `npm run persona:seed` → 重启**（幂等，可反复执行）。
 启动日志会打印当前用量：
 
 ```
-[persona] 已加载「明前奶绿」：人设 196 token · 3 条示例 · 末尾复述 63 token
+[persona] 已加载「明前奶绿」：人设 196 token · 20 条示例 · 末尾复述 127 token
 ```
+
+**示例是风格的真正载体**，不是人设描述。模型学的是分布，不是形容词 ——
+给它三条 50 字的样本，写一百遍「短句为主」也压不住。所以 `seed-persona.js` 里
+20 条示例全部压在 **8~25 字**（平均 10 字），覆盖日常 / 被夸 / 越界 / 重复追问 / 冷场。
+
+**`tail_prompt` 装的是硬规则**，放在历史之后（权重最高的位置），全是「禁止」：
+限长度、禁书面词、禁把话头交还给用户、被重复追问要不耐烦。
 
 > ⚠️ **许可证**：`SOUL.md` / `SKILL.md` 来自
 > [colourfulmaster/milkgreen-skill](https://github.com/colourfulmaster/milkgreen-skill)，
