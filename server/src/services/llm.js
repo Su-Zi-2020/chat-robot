@@ -23,6 +23,17 @@ export class UpstreamError extends Error {
  */
 const TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS ?? 60_000);
 
+// 生成到这些字符串就停。
+//
+// 为什么是换行：聊天消息不需要分段、不需要列点。而模型一旦开始换行，
+// 基本就是在写「第一、第二、第三」这种东西 —— 那是最刺眼的 AI 痕迹。
+// 在换行处硬停，等于从结构上不给它跑偏的机会（这个做法来自 Neuro-sama 复刻项目，
+// 它用 STOP_STRINGS = ["\n"] 保证回复只有一句话）。
+//
+// 实测正常人设下的回复都是单段、不含换行，所以这条对日常对话无副作用；
+// 它兜的是「突然开始分点总结」这种灾难输出。
+const STOP_SEQUENCES = ['\n'];
+
 // 组合"外部取消"和"超时"：客户端断开、或上游挂起，都要能中断
 function withTimeout(signal) {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
@@ -59,6 +70,8 @@ export async function* streamModel({
                 max_tokens: maxTokens,
                 // 流式默认不返回用量，要显式要一次（最后一帧带 usage）
                 stream_options: { include_usage: true },
+                // 服务端停用符：命中就停止生成，省 token，也不需要客户端截
+                stop: STOP_SEQUENCES,
             }),
             signal,
         });
@@ -96,7 +109,16 @@ export async function* streamModel({
                 const json = JSON.parse(data);
                 const choice = json.choices?.[0];
                 const delta = choice?.delta?.content;
-                if (delta) yield delta; // 只产出正文增量
+                if (delta) {
+                    // 客户端兜底：万一网关忽略了 stop 参数（有些兼容实现会），
+                    // 这里也把换行之后的内容砍掉，保证前端拿到的永远是一段话。
+                    const nl = delta.indexOf('\n');
+                    if (nl !== -1) {
+                        if (nl > 0) yield delta.slice(0, nl);
+                        return; // 命中换行 → 结束本轮生成（for-await 退出时会 cancel 掉响应体）
+                    }
+                    yield delta;
+                }
                 if (choice?.finish_reason && onFinish) onFinish(choice.finish_reason);
                 // 开了 stream_options.include_usage 后，最后一帧 choices 为空、只带 usage
                 if (json.usage && onUsage) onUsage(json.usage);
