@@ -149,6 +149,8 @@ onMounted(async () => {
         persona.value = p;
         // persona.avatar 是图片地址时用它，否则保持 emoji
         if (/^(https?:\/\/|\/)/.test(p.avatar ?? '')) avatarUrl.value = p.avatar;
+        // 标签页标题跟着角色名走 —— 改 persona 表不用改前端代码
+        if (p.name) document.title = p.name;
     }
 
     try {
