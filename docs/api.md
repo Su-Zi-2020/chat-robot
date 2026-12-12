@@ -246,7 +246,8 @@ POST /api/tts
 - 成功：`200`，`content-type` 由 `FISH_FORMAT` 决定（默认 `audio/mpeg`），body 是音频字节
 - 文本上限 **500 字**；前端按句切分后逐句调用
 - 合成前会清洗：舞台提示 `（笑）`、`（叹气）` 等转成真实感叹词，其余括号动作和 Markdown 符号直接删掉
-- 相同文本命中磁盘缓存（`server/data/tts-cache/`），不会重复计费
+- 引擎模型（`s3-pro-free` / `s3-pro` …）走 Fish 的 **`model` 请求头**，由 `FISH_TTS_MODEL` 配置，默认 `s3-pro-free`
+- 相同文本 + 相同音色 + 相同引擎模型命中磁盘缓存（`server/data/tts-cache/`），不会重复计费
 
 **失败**：
 
@@ -254,12 +255,42 @@ POST /api/tts
 |---|---|---|
 | `text` 为空 / 超 500 字 | 400 | 1001 |
 | 未登录 | 401 | 1005 |
-| 未配置 Fish Audio key / modelId | 503 | 2001 |
+| 未配置 Fish Audio key / modelId / 引擎模型 | 503 | 2001 |
 | 上游合成失败或超时 | 503 | 2001 |
 
 **降级**：语音失败不影响文字聊天，前端吞掉错误即可。
 
-## 7. 规划中（未实现，勿依赖）
+## 7. POST /api/console/chat（控制台：裸模型）
+
+需要登录。**不套角色卡、不读历史、不写数据库**，用来单独看模型的"原生输出"。
+
+```http
+POST /api/console/chat
+{ "text": "刷到了原帖，破崩了。", "system": "", "model": "deepseek-v4-pro" }
+```
+
+- 实际发给模型的消息只有两条：可选的 `system`（来自你填的那一格）+ 一条 `user`
+- `system` 留空 = 只发 `user`，这是最接近"原本输出"的形态
+- `model` 可选，不传用配置里的默认模型；传了不认识的值返回 400
+- `newlineMode` 固定 `off`：原样返回，不会被 `/api/chat` 的"换行即停"截断
+- 帧格式同 `/api/chat`，但 `done` 帧多带 `usage` / `finish` / `chars`
+- 文本上限 **4000 字**（比对话页宽松），`system` 上限 2000 字
+
+```json
+data: {"type":"done","usage":{"prompt_tokens":87,"completion_tokens":37},"finish":"stop","chars":10}
+```
+
+**失败**：
+
+| 触发条件 | HTTP | code |
+|---|---|---|
+| `text` 为空 / 超 4000 字 / 不支持的 model | 400 | 1001 |
+| 未登录 | 401 | 1005 |
+| 上游模型失败 | 502 / 504 | 2001 |
+
+> 只做"听语音"测试时**不用这个接口**，直接调 `POST /api/tts` —— 不经过模型，文本一字不改。
+
+## 8. 规划中（未实现，勿依赖）
 
 | 变更 | 说明 |
 |---|---|
@@ -268,7 +299,7 @@ POST /api/tts
 | 长期记忆 | 新增 `memories` 表 + `recall` 注入，见 `database.md` |
 | 世界书 / 按需设定 | 关键词命中才注入场景卡 |
 
-## 8. 契约测试（复制即跑）
+## 9. 契约测试（复制即跑）
 
 ```bash
 BASE=http://localhost:3100
@@ -290,7 +321,7 @@ curl -s -X POST $BASE/nope -H "$J" -d '{}'
 | 空 text / 非字符串 / 坏 JSON | 400 | 1001 / 1002 |
 | 未知接口 | 404 | 1004 |
 
-## 9. 变更记录
+## 10. 变更记录
 
 | 日期 | 变更 |
 |---|---|
@@ -301,3 +332,4 @@ curl -s -X POST $BASE/nope -H "$J" -d '{}'
 | 2026-10-27 v0.5 | 接入 DeepSeek 真实模型；新增 `UPSTREAM=2001`、`error` 帧；支持多轮历史 |
 | 2026-10-27 v0.6 | **强制 GitHub 登录**：chat/messages 需登录态，新增 `UNAUTHORIZED=1005` |
 | 2026-12-11 v0.7 | 补 `/api/tts`、`/api/persona/save`、`/api/messages/clear` 文档；移除「SSE 仍规划中」的过时说明 |
+| 2026-12-11 v0.8 | 新增 `/api/console/chat`（裸模型，不套角色卡、不写库）；`/api/tts` 补引擎模型 `model` 头说明 |

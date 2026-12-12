@@ -59,7 +59,14 @@ export const config = {
     tts: {
         apiUrl: (process.env.FISH_API_URL ?? 'https://api.fish.audio').replace(/\/+$/, ''),
         apiKey: process.env.FISH_API_KEY ?? fileConfig.fish?.apiKey ?? '',
+        // 音色模型（reference_id），在 Fish 控制台建 voice 得到的那串 id
         modelId: process.env.FISH_MODEL_ID ?? fileConfig.fish?.modelId ?? '',
+        // TTS 引擎模型，走 `model` 请求头（2026-12 起 Fish 改为必填式）。
+        //   s3-pro-free  同款 S3 模型，$0，有 fair-use 限额，没有 TTFA/ZDR 保障 —— 开发和自用选它
+        //   s3-pro       $15/百万 UTF-8 字节，官方推荐的生产模型
+        // 不传的后果：接口仍返回 200，但用的是哪个模型、怎么计费都没有文档说明
+        // （ASR 那边缺省会静默回落旧模型），所以这里给个显式默认值。
+        model: process.env.FISH_TTS_MODEL ?? fileConfig.fish?.model ?? 's3-pro-free',
         format: process.env.FISH_FORMAT ?? 'mp3',
         proxy: process.env.FISH_PROXY ?? fileConfig.fish?.proxy ?? '', // 例：http://127.0.0.1:7890
         latency: process.env.FISH_LATENCY ?? fileConfig.fish?.latency ?? 'balanced', // balanced = 更快

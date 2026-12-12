@@ -73,6 +73,21 @@ export async function fetchPersona() {
     return body.data.persona ?? null;
 }
 
+/** 取一段文字的语音（返回 Blob）；失败抛 ApiError */
+export async function ttsBlob(text) {
+    const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ text }),
+    });
+
+    if (!res.ok) {
+        const body = await readJson(res);
+        throw new ApiError(body?.message ?? `语音合成失败（HTTP ${res.status}）`, body?.code, res.status);
+    }
+    return res.blob();
+}
+
 /** 当前登录用户；未登录返回 null */
 export async function fetchMe() { // 查登录态
     const res = await fetch('/api/auth/me');
@@ -143,4 +158,59 @@ export async function streamChat({ text, onDelta, signal }) { // 流式对话：
         }
     }
     return full;
+}
+
+/**
+ * 控制台：直接问模型，不套角色卡、不读写历史。
+ * 帧格式和 streamChat 一样，done 帧额外带 usage / finish / chars。
+ *
+ * @returns {Promise<{text:string, usage:object|null, finish:string|null, chars:number}>}
+ */
+export async function consoleChat({ text, system = '', model, onDelta, signal }) {
+    const res = await fetch('/api/console/chat', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ text, system, model }),
+        signal,
+    });
+
+    const isStream = (res.headers.get('content-type') ?? '').includes('text/event-stream');
+    if (!isStream) {
+        const body = await readJson(res);
+        throw new ApiError(body?.message ?? `请求失败（HTTP ${res.status}）`, body?.code, res.status);
+    }
+    if (!res.body) throw new ApiError('响应没有 body，浏览器可能不支持流式', undefined, res.status);
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let full = '';
+    let meta = { usage: null, finish: null, chars: 0 };
+
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buf += decoder.decode(value, { stream: true });
+
+        let nl;
+        while ((nl = buf.indexOf('\n')) !== -1) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line.startsWith('data:')) continue;
+
+            const payload = JSON.parse(line.slice(5).trim());
+
+            if (payload.type === 'error') throw new ApiError(payload.message ?? '生成中断');
+            if (payload.delta) {
+                full += payload.delta;
+                onDelta?.(payload.delta);
+            }
+            if (payload.type === 'done') {
+                meta = { usage: payload.usage ?? null, finish: payload.finish ?? null, chars: payload.chars ?? 0 };
+                return { text: full, ...meta };
+            }
+        }
+    }
+    return { text: full, ...meta };
 }

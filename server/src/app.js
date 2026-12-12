@@ -7,6 +7,7 @@ import messagesRouter from './routes/messages.js';
 import authRouter from './routes/auth.js';
 import personaRouter from './routes/persona.js';
 import ttsRouter from './routes/tts.js';
+import consoleRouter from './routes/console.js';
 import { attachUser } from './middleware/auth.js';
 import { success, fail, CODE } from './http/respond.js';
 import { config } from './config/index.js';
@@ -30,7 +31,8 @@ app.use('/api/auth', authRouter); // 登录 / 回调 / 我是谁 / 登出
 app.use('/api/chat', chatRouter); // 聊天（流式）
 app.use('/api/messages', messagesRouter);
 app.use('/api/persona', personaRouter); // 角色卡（单例）
-app.use('/api/tts', ttsRouter); // 语音合成（Fish Audio） // 取历史
+app.use('/api/tts', ttsRouter); // 语音合成（Fish Audio）
+app.use('/api/console', consoleRouter); // 控制台：裸模型 / 不套角色卡，不写库
 
 // 兜底：未知接口
 app.use((_req, res) => fail(res, 404, CODE.NOT_FOUND, '接口不存在'));

@@ -48,12 +48,14 @@ export async function synthesize(text) {
     const clean = cleanTtsText(text);
     if (!clean) throw new TtsUnavailable('没有可朗读的内容');
 
-    const { apiUrl, apiKey, modelId, format } = config.tts;
+    const { apiUrl, apiKey, modelId, model, format } = config.tts;
     if (!apiKey) throw new TtsUnavailable('未配置 TTS key（FISH_API_KEY）');
     if (!modelId) throw new TtsUnavailable('未配置音色模型（FISH_MODEL_ID）');
+    if (!model) throw new TtsUnavailable('未配置 TTS 引擎模型（FISH_TTS_MODEL）');
 
     mkdirSync(CACHE_DIR, { recursive: true });
-    const hash = createHash('sha1').update(`${modelId}|${clean}`).digest('hex');
+    // 换引擎模型（s3-pro ↔ s3-pro-free）音质和断句会变，缓存必须跟着分桶
+    const hash = createHash('sha1').update(`${model}|${modelId}|${clean}`).digest('hex');
     const cacheFile = join(CACHE_DIR, `${hash}.${format}`);
     if (existsSync(cacheFile)) return readFileSync(cacheFile);
 
@@ -67,7 +69,7 @@ export async function synthesize(text) {
     // 配了代理就直接走 curl：Node 的 fetch 不读系统代理，先 fetch 再回退会白等一次超时
     const buf = config.tts.proxy
         ? await viaCurl(apiUrl, body)
-        : await viaFetch(apiUrl, apiKey, body);
+        : await viaFetch(apiUrl, apiKey, model, body);
 
     if (buf[0] === 0x7b) { // 以 '{' 开头的是 JSON 错误体，不能当音频缓存
         throw new TtsUnavailable(`TTS 返回了错误内容：${buf.toString('utf8').slice(0, 200)}`);
@@ -77,11 +79,15 @@ export async function synthesize(text) {
     return buf;
 }
 
-async function viaFetch(apiUrl, apiKey, body) {
+async function viaFetch(apiUrl, apiKey, model, body) {
     try {
         const res = await fetch(`${apiUrl}/v1/tts`, {
             method: 'POST',
-            headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+            headers: {
+                authorization: `Bearer ${apiKey}`,
+                'content-type': 'application/json',
+                model, // 引擎模型走请求头，不放在 body 里（放 body 会被忽略）
+            },
             body,
             signal: AbortSignal.timeout(30_000),
         });
@@ -101,7 +107,11 @@ async function viaCurl(apiUrl, body) {
     try {
         const { status, body: payload } = await curlRequest(`${apiUrl}/v1/tts`, {
             method: 'POST',
-            headers: { authorization: `Bearer ${config.tts.apiKey}`, 'content-type': 'application/json' },
+            headers: {
+                authorization: `Bearer ${config.tts.apiKey}`,
+                'content-type': 'application/json',
+                model: config.tts.model,
+            },
             body,
             proxy: config.tts.proxy,
             timeoutMs: 60_000,

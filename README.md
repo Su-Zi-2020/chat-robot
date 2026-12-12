@@ -1,4 +1,4 @@
-# 角色 AI 聊天
+# AI Chat
 
 一个「有人设、能记住、会说人话」的 AI 角色聊天应用。
 **Vue 3 + Vite** 前端，**Express + SQLite** 后端，模型走 DeepSeek，语音走 Fish Audio。
@@ -14,7 +14,8 @@
 | 历史持久化（SQLite） | ✅ | `db/dao/messages.js` |
 | 超长对话压缩 | ✅ | `services/context.js` |
 | 角色卡 | ✅ | `persona` 表 |
-| 语音（Fish Audio） | ✅ | `services/tts.js` |
+| 语音（Fish Audio） | ✅ | `services/tts.js`，每条回复点喇叭才播 |
+| 控制台（裸模型 / 直读语音） | ✅ | `routes/console.js` + `web/src/views/ConsoleView.vue`，页面右上角「控制台」或 `#console` |
 | 长期记忆 | ❌ | `../companion/` 有 Python 原型，待移植 |
 | 世界书 / 按需设定 | ❌ | — |
 | 自动测试 | ❌ | — |
@@ -34,8 +35,19 @@ cd web && npm install && npm run dev
 ```bash
 export DEEPSEEK_API_KEY=sk-xxxx
 export FISH_API_KEY=xxx  FISH_MODEL_ID=xxx    # 不配则 /api/tts 返回 503，不影响文字
+export FISH_TTS_MODEL=s3-pro-free             # 引擎模型，默认 s3-pro-free（$0，fair-use 限额）
 export GITHUB_CLIENT_ID=xxx  GITHUB_CLIENT_SECRET=xxx
 ```
+
+Fish Audio 的引擎模型走 **`model` 请求头**（不是 body 字段，放 body 会被忽略）：
+
+| 值 | 价格 | 说明 |
+|---|---|---|
+| `s3-pro-free` | $0 | 同款 S3 模型，fair-use 限额，无 TTFA/ZDR 保障。开发和自用用这个 |
+| `s3-pro` | $15 / 百万 UTF-8 字节 | 官方推荐生产模型 |
+| `s2.1-pro` / `drama-3` | 见官网 | drama-3 支持可导演的情感指令 |
+
+> 不传 `model` 头时接口照样返回 200，但用的是哪个模型、怎么计费都**没有文档说明**（ASR 那边缺省是静默回落旧模型），所以代码里显式发了。`latency: "low"` 在 `s3-pro-free` 上不可用（服务端会静默降级，不报错）。
 
 | 命令 | 位置 | 作用 |
 |---|---|---|

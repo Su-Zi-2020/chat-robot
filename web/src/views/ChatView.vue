@@ -13,6 +13,7 @@
                     </div>
                 </div>
                 <div class="actions">
+                    <a class="link" href="#console" title="不套设定卡，直接测模型 / 测语音">控制台</a>
                     <template v-if="user">
                         <span class="who">{{ user.login }}</span>
                         <button class="link danger" :disabled="streaming" @click="doClear">清空</button>
@@ -24,7 +25,7 @@
 
             <div class="mood">
                 <span class="dot"></span>
-                <span>花店今日晴 · 百合开了一支 · 今日 19 岁 ฅ</span>
+                <span>海浪回来，生活总会继续</span>
             </div>
 
             <!-- 未登录 -->
@@ -40,7 +41,15 @@
                 <p v-if="!messages.length" class="empty">藤椅还空着，说点什么吧。</p>
 
                 <div v-for="(m, i) in messages" :key="i" class="row" :class="m.role">
-                    <div v-if="m.role === 'assistant'" class="meta">{{ persona.name || '奶绿' }}</div>
+                    <div v-if="m.role === 'assistant'" class="meta">
+                        <span>{{ persona.name || '奶绿' }}</span>
+                        <button
+                            v-if="m.content"
+                            class="speak"
+                            :title="speakTitle(m)"
+                            @click="toggleSpeak(m)"
+                        ><VoiceIcon :state="m.playState || 'idle'" /></button>
+                    </div>
                     <div class="bubble">{{ m.content }}</div>
                 </div>
             </main>
@@ -64,7 +73,8 @@
 
 <script setup>
 import { nextTick, onMounted, ref } from 'vue';
-import { ApiError, clearMessages, fetchConfig, fetchMessages, fetchMe, fetchPersona, logout, streamChat } from '../api';
+import { ApiError, clearMessages, fetchConfig, fetchMessages, fetchMe, fetchPersona, logout, streamChat, ttsBlob } from '../api';
+import VoiceIcon from '../components/VoiceIcon.vue';
 
 const messages = ref([]); // 消息列表：{ role, content }
 const input = ref(''); // 输入框内容
@@ -75,6 +85,160 @@ const user = ref(null); // 当前登录用户，null = 未登录
 const maxInputChars = ref(2000); // 单条输入上限，从后端配置读
 const persona = ref({ name: '', avatar: '' }); // 角色名与头像
 const avatarUrl = ref(''); // 头像图片地址（空则用 emoji 兜底）
+
+// ---------- 语音：点每条回复上的喇叭才播，不再自动朗读 ----------
+let speechEpoch = 0; // 每次点喇叭 +1，旧的一轮自动作废
+let playingMsg = null; // 当前占用的那条消息，null = 空闲
+let resolvePlay = null; // 放行「等这一段播完」的 await
+
+// 复用同一个 <audio>，在用户手势中解锁，之后隔多久都能播
+const player = new Audio();
+player.preload = 'auto';
+let playerUnlocked = false;
+let unlockPromise = null;
+const SILENT_WAV =
+    'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+
+/**
+ * 浏览器自动播放策略：必须有一次用户手势里的 play()。
+ * 用同一个 <audio> 放一帧静音来解锁 —— 换元素不算数（Safari 尤其严）。
+ * 返回 Promise，调用方要等它结束，否则它的 pause() 会把正式音频掐掉。
+ */
+function unlockPlayer() {
+    if (playerUnlocked) return Promise.resolve();
+    if (unlockPromise) return unlockPromise;
+    player.src = SILENT_WAV;
+    unlockPromise = player.play()
+        .then(() => {
+            player.pause();
+            playerUnlocked = true;
+        })
+        .catch(() => {}) // 解锁失败不阻断，正式播放时会再报一次
+        .finally(() => { unlockPromise = null; });
+    return unlockPromise;
+}
+
+function stopSpeech() { // 停播并作废本轮
+    speechEpoch += 1;
+    if (playingMsg) playingMsg.playState = '';
+    playingMsg = null;
+    player.pause();
+    resolvePlay?.(); // pause() 不触发 ended，得手动放行 await 中的播放循环
+    resolvePlay = null;
+}
+
+/** 按标点把长文本切成不超过 300 字的段（后端单次上限 500 字） */
+function splitForTts(text) {
+    const chunks = [];
+    let buf = '';
+    for (const piece of text.split(/(?<=[。！？!?…\n])/)) {
+        if ([...buf].length + [...piece].length > 300 && buf) {
+            chunks.push(buf);
+            buf = '';
+        }
+        buf += piece;
+    }
+    if (buf.trim()) chunks.push(buf);
+    return chunks.map((c) => c.trim()).filter((c) => [...c].length >= 2);
+}
+
+/** 并发受限的 map：同时最多 limit 个在跑 */
+async function mapLimit(items, limit, fn) {
+    const out = new Array(items.length);
+    let next = 0;
+    const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+        while (next < items.length) {
+            const i = next++;
+            out[i] = await fn(items[i], i);
+        }
+    });
+    await Promise.all(workers);
+    return out;
+}
+
+function speakTitle(m) {
+    if (m.playState === 'loading') return '正在合成…';
+    if (m.playState === 'playing') return '停止';
+    if (m.playState === 'error') return m.playError || '语音不可用，点一下重试';
+    return '播放语音';
+}
+
+/** 点喇叭：没在播就开始播，正在播这条就停 */
+async function toggleSpeak(m) {
+    if (playingMsg === m) { // 同一条：再点 = 停止
+        stopSpeech();
+        return;
+    }
+
+    stopSpeech(); // 先停掉别的
+    const epoch = speechEpoch;
+    playingMsg = m;
+
+    await unlockPlayer(); // 必须在点击的同一个手势里解锁，之后 play() 才不会被浏览器拦
+    if (epoch !== speechEpoch) return; // 等解锁期间又点了别的
+
+    await speak(m, epoch);
+}
+
+/** 合成整条消息的音频，再按顺序播放 */
+async function speak(m, epoch) {
+    const chunks = splitForTts(m.content);
+    if (!chunks.length) {
+        playingMsg = null;
+        return;
+    }
+
+    m.playState = 'loading';
+    m.playError = '';
+    let firstError = null;
+    try {
+        // 并发上限 3：Fish 账号的并发配额是 5（响应头 ratelimit-limit-concurrency），
+        // 留余量给别的请求；超出会被 429 打回，整条消息就没声了
+        const blobs = await mapLimit(chunks, 3, async (c) => {
+            try {
+                return await ttsBlob(c);
+            } catch (e) {
+                firstError ??= e; // 单段失败不拖垮整条，其余照播
+                return null;
+            }
+        });
+        if (epoch !== speechEpoch) return; // 期间点了别的 / 取消了
+
+        const playable = blobs.filter(Boolean);
+        if (!playable.length) throw firstError ?? new Error('语音合成全部失败');
+
+        m.playState = 'playing';
+        // 总等待 ≈ 最慢的一批，而不是所有段累加
+        for (const blob of playable) {
+            if (epoch !== speechEpoch) break;
+
+            const url = URL.createObjectURL(blob);
+            await new Promise((resolve) => {
+                resolvePlay = resolve;
+                player.onended = player.onerror = () => resolve();
+                player.src = url;
+                player.play().catch((e) => {
+                    console.warn('[tts] 播放被拒绝:', e.name, e.message);
+                    resolve();
+                });
+            });
+            resolvePlay = null;
+            URL.revokeObjectURL(url);
+        }
+    } catch (e) {
+        console.warn('[tts] 合成失败:', e.message);
+        if (epoch === speechEpoch) { // 图标变红，鼠标悬停看原因，再点一下重试
+            m.playState = 'error';
+            m.playError = e.message;
+        }
+    } finally {
+        resolvePlay = null;
+        if (epoch === speechEpoch) {
+            if (m.playState !== 'error') m.playState = '';
+            playingMsg = null;
+        }
+    }
+}
 
 function scrollToBottom() { // 滚到底部
     const el = listEl.value;
@@ -107,6 +271,8 @@ async function send() {
     messages.value.push({ role: 'user', content: text });
     input.value = '';
     streaming.value = true;
+
+    stopSpeech(); // 发新消息时停掉正在播的旧语音
 
     messages.value.push({ role: 'assistant', content: '' });
     const index = messages.value.length - 1;
@@ -149,8 +315,9 @@ onMounted(async () => {
         persona.value = p;
         // persona.avatar 是图片地址时用它，否则保持 emoji
         if (/^(https?:\/\/|\/)/.test(p.avatar ?? '')) avatarUrl.value = p.avatar;
-        // 标签页标题跟着角色名走 —— 改 persona 表不用改前端代码
-        if (p.name) document.title = p.name;
+        // 标签页标题固定用 index.html 里的「AI Chat」。
+        // 角色名只显示在页面头部，不覆盖 document.title —— 否则浏览器标签上
+        // 永远看到的是角色名，看不出是哪个应用。
     }
 
     try {
@@ -329,7 +496,23 @@ main::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.75); border-ra
 .row.user { align-self: flex-end; align-items: flex-end; }
 .row.assistant { align-self: flex-start; align-items: flex-start; }
 
-.meta { font-size: 11px; color: #8ba39a; letter-spacing: 0.06em; padding: 0 4px; }
+.meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8ba39a; letter-spacing: 0.06em; padding: 0 4px; }
+
+/* 每条回复上的喇叭：点一下播这条 */
+.speak {
+    display: inline-flex;
+    align-items: center;
+    border: 0;
+    background: none;
+    padding: 1px 2px;
+    line-height: 1;
+    color: #8ba39a;
+    cursor: pointer;
+    opacity: 0.75;
+    transition: opacity 0.15s, color 0.15s;
+}
+.speak:hover { opacity: 1; color: #4fae7d; }
+
 
 .bubble {
     padding: 12px 15px;
