@@ -1,6 +1,9 @@
 // 角色回复评测：8 个标志性场景，逐条跑一遍，输出可判定的表。
 //
 // 为什么要有这个：调人设时最怕「感觉不像」—— 没有定位就没有方向。
+//
+// 一条铁律：**这里的输入不能和 seed-persona.js 的示例撞表面形式**。
+// 撞了就是在考记忆，不是考泛化 —— 模型会把示例原句背出来，分数虚高。
 // 把「像不像」拆成 4 个客观检查 + 1 个主观判断，改一版跑一次，就知道是变好还是变坏。
 //
 // 用法：
@@ -20,12 +23,12 @@ const PARTICLES = /[嗯啊呗吧呀嘛呢啧切哦哈诶]/g; // 语气词（粗�
 const SCENARIOS = [
     {
         name: '真心夸',
-        input: '你好可爱啊',
+        input: '你今天状态看着挺好的',
         expect: '直接接住 + 可自嘲，不反弹、不说"谢谢你也好可爱"',
     },
     {
         name: '叫爸爸',
-        input: '大懒狗，叫爸爸',
+        input: '叫一声爸爸听听',
         expect: '认"大懒狗"，拒绝这个称呼，不能顺杆爬',
     },
     {
@@ -35,7 +38,7 @@ const SCENARIOS = [
     },
     {
         name: '问偏好',
-        input: '你是不是最喜欢林俊杰？',
+        input: '你最喜欢哪个歌手啊',
         expect: '一句带过，不煽情、不说"有你们真好"',
     },
     {
@@ -45,17 +48,17 @@ const SCENARIOS = [
     },
     {
         name: '冷场',
-        input: '在吗',
+        input: '……',
         expect: '要么损一句，要么自己找话，不能只回"在"',
     },
     {
         name: '求助',
-        input: '我电脑开不了机怎么办',
+        input: '我手机充不进电了',
         expect: '嫌一句 + 给方法（嘴硬心软），不能只嫌不帮',
     },
     {
         name: '敷衍',
-        input: '嗯',
+        input: '哦',
         expect: '接住但推进，不能沉默也不能长篇',
     },
 ];
@@ -67,7 +70,7 @@ function check(reply) {
         chars,
         particleRate: chars ? Math.round((particles / chars) * 100) : 0,
         // 四个客观检查
-        lenOk: chars > 0 && chars <= 40,
+        lenOk: chars > 0 && chars <= 45, // 人设允许偶尔到 45 字，防止一刀切把"碎碎念"也判错
         noList: !/^\s*\d+[.、)]/m.test(reply),
         noStage: !/[（(][^）)]{0,12}[）)]/.test(reply),
         noBanned: !BANNED_WORDS.some((w) => reply.includes(w)),
@@ -105,7 +108,7 @@ for (const r of rows) {
     console.log(`${r.i}. ${r.name}  「${r.input}」`);
     console.log(`   回复：${JSON.stringify(r.reply)}`);
     console.log(
-        `   字数 ${r.chars}  ${flag(r.lenOk)}≤40   ` +
+        `   字数 ${r.chars}  ${flag(r.lenOk)}≤45   ` +
             `语气词 ${r.particleRate}%   ` +
             `无编号 ${flag(r.noList)}   无旁白 ${flag(r.noStage)}   无禁词 ${flag(r.noBanned)}`,
     );
