@@ -2,6 +2,9 @@
 // 接口契约见 docs/api.md —— 改接口时两边一起改。
 
 import express from 'express';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import chatRouter from './routes/chat.js';
 import messagesRouter from './routes/messages.js';
 import authRouter from './routes/auth.js';
@@ -40,6 +43,14 @@ app.use('/api/persona', personaRouter); // 角色卡（单例）
 app.use('/api/tts', ttsRouter); // 语音合成（Fish Audio）
 app.use('/api/console', consoleRouter); // 控制台：裸模型 / 不套角色卡，不写库
 app.use('/api/settings', settingsRouter); // 控制台保存的模型设置
+
+// 生产环境：托管前端构建产物（web/dist）。非 /api 的 GET 一律返回 index.html（SPA）。
+// 没有 dist 时跳过（本地开发走 vite dev，不需要这一段）。
+const WEB_DIST = join(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+if (existsSync(WEB_DIST)) {
+    app.use(express.static(WEB_DIST));
+    app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(join(WEB_DIST, 'index.html')));
+}
 
 // 兜底：未知接口
 app.use((_req, res) => fail(res, 404, CODE.NOT_FOUND, '接口不存在'));
