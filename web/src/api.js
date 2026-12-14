@@ -74,11 +74,11 @@ export async function fetchPersona() {
 }
 
 /** 取一段文字的语音（返回 Blob）；失败抛 ApiError */
-export async function ttsBlob(text) {
+export async function ttsBlob(text, model) {
     const res = await fetch('/api/tts', {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, model }),
     });
 
     if (!res.ok) {
@@ -213,4 +213,18 @@ export async function consoleChat({ text, system = '', model, onDelta, signal })
         }
     }
     return { text: full, ...meta };
+}
+
+/** 保存控制台的模型设置（DeepSeek / TTS）；不传的字段不改 */
+export async function saveSettings(patch) {
+    const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(patch ?? {}),
+    });
+    const body = await readJson(res);
+    if (!body || body.code !== 0) {
+        throw new ApiError(body?.message ?? `保存设置失败（HTTP ${res.status}）`, body?.code, res.status);
+    }
+    return body.data;
 }

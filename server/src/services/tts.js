@@ -44,11 +44,13 @@ export function cleanTtsText(text = '') {
 }
 
 /** 合成语音，返回音频 Buffer。相同文本命中磁盘缓存，避免重复计费。 */
-export async function synthesize(text) {
+export async function synthesize(text, opts = {}) {
     const clean = cleanTtsText(text);
     if (!clean) throw new TtsUnavailable('没有可朗读的内容');
 
-    const { apiUrl, apiKey, modelId, model, format } = config.tts;
+    const { apiUrl, apiKey, modelId, format } = config.tts;
+    // 传了就用传的（控制台里能切），否则用配置里的默认值
+    const model = opts.model || config.tts.model;
     if (!apiKey) throw new TtsUnavailable('未配置 TTS key（FISH_API_KEY）');
     if (!modelId) throw new TtsUnavailable('未配置音色模型（FISH_MODEL_ID）');
     if (!model) throw new TtsUnavailable('未配置 TTS 引擎模型（FISH_TTS_MODEL）');
@@ -68,7 +70,7 @@ export async function synthesize(text) {
 
     // 配了代理就直接走 curl：Node 的 fetch 不读系统代理，先 fetch 再回退会白等一次超时
     const buf = config.tts.proxy
-        ? await viaCurl(apiUrl, body)
+        ? await viaCurl(apiUrl, body, model)
         : await viaFetch(apiUrl, apiKey, model, body);
 
     if (buf[0] === 0x7b) { // 以 '{' 开头的是 JSON 错误体，不能当音频缓存
@@ -103,14 +105,14 @@ async function viaFetch(apiUrl, apiKey, model, body) {
 }
 
 // 走本机代理时用。curl 的实现在 curl.js，和 GitHub OAuth 的兜底共用一份。
-async function viaCurl(apiUrl, body) {
+async function viaCurl(apiUrl, body, model) {
     try {
         const { status, body: payload } = await curlRequest(`${apiUrl}/v1/tts`, {
             method: 'POST',
             headers: {
                 authorization: `Bearer ${config.tts.apiKey}`,
                 'content-type': 'application/json',
-                model: config.tts.model,
+                model,
             },
             body,
             proxy: config.tts.proxy,

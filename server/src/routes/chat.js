@@ -8,6 +8,7 @@ import { buildContext, compactIfNeeded } from '../services/context.js';
 import { streamModel, UpstreamError } from '../services/llm.js';
 import { requireUser } from '../middleware/auth.js';
 import { config, resolveModel } from '../config/index.js';
+import { getSetting } from '../db/settings.js';
 
 const router = Router();
 
@@ -24,9 +25,12 @@ router.post('/', requireUser, async (req, res) => { // 主流程：校验 → �
         return fail(res, 400, CODE.BAD_PARAM, `text 过长（上限 ${config.context.maxMessageChars} 字）`);
     }
 
-    // 可选：本次对话用哪个模型（传 key 或 id）
-    const pickedModel = resolveModel(req.body?.model);
-    if (req.body?.model && !pickedModel) {
+    // 模型优先级：请求里传的 > 控制台保存的设置 > 配置默认值
+    const requestedModel = req.body?.model;
+    const pickedModel = requestedModel
+        ? resolveModel(requestedModel)
+        : resolveModel(getSetting('chat_model') ?? config.model);
+    if (requestedModel && !pickedModel) {
         return fail(res, 400, CODE.BAD_PARAM, '不支持的 model');
     }
 

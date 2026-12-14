@@ -70,6 +70,13 @@ export const config = {
         format: process.env.FISH_FORMAT ?? 'mp3',
         proxy: process.env.FISH_PROXY ?? fileConfig.fish?.proxy ?? '', // 例：http://127.0.0.1:7890
         latency: process.env.FISH_LATENCY ?? fileConfig.fish?.latency ?? 'balanced', // balanced = 更快
+        // 可选 TTS 引擎模型（控制台里能切）
+        //   s3-pro-free  免费，但有 fair-use 限额、没有首字延迟保障 —— 实测首字节 15–20 秒
+        //   s3-pro       收费 $15/百万 UTF-8 字节，首字节约 2 秒
+        models: [
+            { id: 's3-pro-free', label: 'S3 Pro Free（免费 / 慢）' },
+            { id: 's3-pro', label: 'S3 Pro（收费 / 快）' },
+        ],
     },
 
     // GitHub OAuth（登录用）

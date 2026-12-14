@@ -8,9 +8,11 @@ import authRouter from './routes/auth.js';
 import personaRouter from './routes/persona.js';
 import ttsRouter from './routes/tts.js';
 import consoleRouter from './routes/console.js';
+import settingsRouter from './routes/settings.js';
 import { attachUser } from './middleware/auth.js';
 import { success, fail, CODE } from './http/respond.js';
 import { config } from './config/index.js';
+import { getSettings } from './db/settings.js';
 
 const app = express();
 
@@ -20,10 +22,14 @@ app.use(attachUser); // 先解析登录态，后面所有路由都能用 req.use
 
 // 公开配置：前端用它渲染输入上限等，避免前后端各写一份常量
 app.post('/api/config', (_req, res) => {
+    const saved = getSettings();
     success(res, {
         maxInputChars: config.context.maxMessageChars,
         models: config.models, // [{ key, id, label }]
-        model: config.model, // 默认模型 id
+        model: config.model, // 配置里的默认模型 id
+        chatModel: saved.chat_model ?? config.model, // 控制台保存过的 DeepSeek 模型
+        ttsModels: config.tts.models, // [{ id, label }]
+        ttsModel: saved.tts_model ?? config.tts.model, // 控制台保存过的 TTS 模型
     });
 });
 
@@ -33,6 +39,7 @@ app.use('/api/messages', messagesRouter);
 app.use('/api/persona', personaRouter); // 角色卡（单例）
 app.use('/api/tts', ttsRouter); // 语音合成（Fish Audio）
 app.use('/api/console', consoleRouter); // 控制台：裸模型 / 不套角色卡，不写库
+app.use('/api/settings', settingsRouter); // 控制台保存的模型设置
 
 // 兜底：未知接口
 app.use((_req, res) => fail(res, 404, CODE.NOT_FOUND, '接口不存在'));

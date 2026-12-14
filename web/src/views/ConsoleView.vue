@@ -16,6 +16,24 @@
             <b>直读原文</b> 连模型都不经过，直接送语音合成 —— 想测某句话读出什么效果，用这个最准。
         </p>
 
+        <!-- 模型设置：存到后端 settings 表，整个站（控制台 + 对话页）都会用 -->
+        <section class="settings">
+            <label class="field">
+                <span class="label">对话模型 <em>DeepSeek</em></span>
+                <select v-model="model" class="model" @change="onSettingsChange">
+                    <option v-for="m in models" :key="m.id" :value="m.id">{{ m.label }}</option>
+                </select>
+            </label>
+            <label class="field">
+                <span class="label">音频模型 <em>Fish Audio</em></span>
+                <select v-model="ttsModel" class="model" @change="onSettingsChange">
+                    <option v-for="m in ttsModels" :key="m.id" :value="m.id">{{ m.label }}</option>
+                </select>
+            </label>
+            <span class="tip" v-if="savedTip">{{ savedTip }}</span>
+            <p v-if="settingsError" class="error">{{ settingsError }}</p>
+        </section>
+
         <section class="panel">
             <label class="field">
                 <span class="label">要测的文本</span>
@@ -43,9 +61,6 @@
                     走一遍模型
                 </button>
                 <button v-if="busy" class="btn ghost" @click="abort">停止</button>
-                <select v-model="model" class="model" :disabled="busy">
-                    <option v-for="m in models" :key="m.id" :value="m.id">{{ m.label }}</option>
-                </select>
                 <span class="tip">⌘/Ctrl + Enter 直接走模型</span>
             </div>
 
@@ -88,13 +103,17 @@
 
 <script setup>
 import { onMounted, ref } from 'vue';
-import { ApiError, consoleChat, fetchConfig, ttsBlob } from '../api';
+import { ApiError, consoleChat, fetchConfig, saveSettings, ttsBlob } from '../api';
 import VoiceIcon from '../components/VoiceIcon.vue';
 
 const text = ref('');
 const system = ref('');
 const model = ref('');
 const models = ref([]);
+const ttsModel = ref('');
+const ttsModels = ref([]);
+const savedTip = ref('');
+const settingsError = ref('');
 const busy = ref(false);
 const error = ref('');
 const results = ref([]); // 仅本次会话，不落库
@@ -191,7 +210,7 @@ async function togglePlay(r) {
             if (!chunks.length) throw new Error('没有可朗读的内容');
             const t0 = performance.now();
             // 并发 3：总等待 ≈ 最慢的一批，不是所有段累加
-            r.blobs = (await mapLimit(chunks, 3, (c) => ttsBlob(c))).filter(Boolean);
+            r.blobs = (await mapLimit(chunks, 3, (c) => ttsBlob(c, ttsModel.value))).filter(Boolean);
             r.ttsMs = Math.round(performance.now() - t0);
         }
         if (playingId !== r.id) return;
@@ -305,8 +324,23 @@ onMounted(async () => {
     player.volume = 1;
     const cfg = await fetchConfig();
     models.value = cfg.models ?? [];
-    model.value = cfg.model ?? '';
+    model.value = cfg.chatModel ?? cfg.model ?? '';
+    ttsModels.value = cfg.ttsModels ?? [];
+    ttsModel.value = cfg.ttsModel ?? '';
 });
+
+// 切换模型 → 存到后端（全站生效）
+async function onSettingsChange() {
+    savedTip.value = '';
+    settingsError.value = '';
+    try {
+        await saveSettings({ chatModel: model.value, ttsModel: ttsModel.value });
+        savedTip.value = '已保存';
+        setTimeout(() => { if (savedTip.value === '已保存') savedTip.value = ''; }, 1500);
+    } catch (e) {
+        settingsError.value = e.message;
+    }
+}
 </script>
 
 <style scoped>
@@ -340,6 +374,19 @@ header {
     padding: 10px 13px;
 }
 .note b { color: #2f5d4a; }
+
+.settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px;
+    padding: 12px 14px;
+    border: 1px solid #e3eee8;
+    border-radius: 12px;
+    background: #fbfefc;
+}
+.settings .field { min-width: 220px; flex: 1; }
+.settings .tip { color: #5fbf8f; font-size: 12px; align-self: center; }
 
 .panel {
     display: flex;
